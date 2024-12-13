@@ -29,7 +29,24 @@ common lang
     -Wall -Wcompat -Widentities -Wincomplete-record-updates
 
 library core
+  import:          lang
+  visibility:      public
+  hs-source-dirs:  modules/core/src
+  exposed-modules: Hx.OAuth2.Core.Types
+  build-depends:
+    , base >=4.19 && <5
+    , text >=2.0  && <2.2
+
+test-suite core-test
   import:         lang
-  visibility:     public
-  hs-source-dirs: modules/core/src
-  build-depends:  base >=4.19 && <5
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: modules/core/test
+  main-is:        Main.hs
+  other-modules:  Hx.OAuth2.Core.TypesTest
+  build-depends:
+    , base
+    , hx-oauth2:core
+    , tasty            >=1.4  && <1.6
+    , tasty-hunit      >=0.10 && <0.11
+    , tasty-quickcheck >=0.10 && <0.12
+    , text
