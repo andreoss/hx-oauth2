@@ -1,0 +1,20 @@
+= OAuth 2.0 server and client
+
+An OAuth 2.0 authorization server and client, offered as a library first and a
+runnable service second.
+
+== Shape
+- `core` is pure: typed identifiers, request decoders, the error model, the
+  scope algebra and the ports for time and entropy.
+- `jose` adapts an audited JOSE implementation; no primitive is written here.
+- `store` holds the persistence ports and their adapters.
+- `http` describes the endpoints; `server` interprets them; `client` speaks to
+  them.
+- `host` wires a runnable service from the parts.
+
+== Status
+Under construction. The backlog drives the order of work.
+
+== Licence
+
+License: LGPL-3.0-or-later

@@ -1,0 +1,11 @@
+/references/
+/doc/
+dist-newstyle/
+.ghc.environment.*
+*.hi
+*.o
+cabal.project.local*
+.stack-work/
+tags
+example/oracle/oracle
+example/reference-server/reference-server

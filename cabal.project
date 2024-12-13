@@ -1,0 +1,7 @@
+packages: .
+
+tests: True
+benchmarks: False
+
+package hx-oauth2
+  ghc-options: -Werror

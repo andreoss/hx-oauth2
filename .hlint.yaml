@@ -1,0 +1,16 @@
+- arguments: [-XGHC2021]
+
+- error: {name: Avoid restricted function}
+
+- functions:
+    - {name: head, within: []}
+    - {name: tail, within: []}
+    - {name: init, within: []}
+    - {name: last, within: []}
+    - {name: fromJust, within: []}
+    - {name: read, within: []}
+    - {name: error, within: []}
+    - {name: undefined, within: []}
+    - {name: unsafePerformIO, within: []}
+
+- warn: {name: Use explicit module export list}
