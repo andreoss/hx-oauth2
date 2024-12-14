@@ -35,14 +35,19 @@ library core
   visibility:      public
   hs-source-dirs:  modules/core/src
   exposed-modules:
+    Hx.OAuth2.Core.Entropy
     Hx.OAuth2.Core.Error
     Hx.OAuth2.Core.Scope
+    Hx.OAuth2.Core.Time
     Hx.OAuth2.Core.Types
+    Hx.OAuth2.Core.Validation
 
   build-depends:
-    , base       >=4.19 && <5
-    , containers >=0.6  && <0.9
-    , text       >=2.0  && <2.2
+    , base        >=4.19 && <5
+    , bytestring  >=0.11 && <0.13
+    , containers  >=0.6  && <0.9
+    , text        >=2.0  && <2.2
+    , time        >=1.12 && <1.15
 
 test-suite core-test
   import:         lang
@@ -52,7 +57,9 @@ test-suite core-test
   other-modules:
     Hx.OAuth2.Core.ErrorTest
     Hx.OAuth2.Core.ScopeTest
+    Hx.OAuth2.Core.TimeTest
     Hx.OAuth2.Core.TypesTest
+    Hx.OAuth2.Core.ValidationTest
 
   build-depends:
     , base
