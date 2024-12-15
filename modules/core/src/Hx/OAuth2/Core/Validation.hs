@@ -2,6 +2,7 @@ module Hx.OAuth2.Core.Validation
   ( Validation (..)
   , failure
   , validate
+  , andThen
   , toEither
   , fromEither
   ) where
@@ -20,6 +21,11 @@ instance (Semigroup e) => Applicative (Validation e) where
 
 failure :: e -> Validation e a
 failure = Failure
+
+andThen :: Validation e a -> (a -> Validation e b) -> Validation e b
+andThen v f = case v of
+  Failure e -> Failure e
+  Success a -> f a
 
 validate :: e -> (a -> Bool) -> a -> Validation e a
 validate e p a = if p a then Success a else Failure e

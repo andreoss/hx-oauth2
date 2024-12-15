@@ -1,0 +1,226 @@
+module Hx.OAuth2.Core.Request
+  ( Params
+  , fromPairs
+  , RequestError (..)
+  , Decoded
+  , ResponseType (..)
+  , ChallengeMethod (..)
+  , AuthorizationRequest (..)
+  , AuthorizationCodeRequest (..)
+  , TokenRequest (..)
+  , decodeAuthorizationRequest
+  , decodeTokenRequest
+  , toOAuthError
+  , authorizationParams
+  , tokenParams
+  ) where
+
+import Data.List.NonEmpty (NonEmpty (..))
+import qualified Data.List.NonEmpty as NE
+import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
+import Data.Text (Text)
+import qualified Data.Text as T
+import Hx.OAuth2.Core.Error
+  ( ErrorCode (..)
+  , OAuthError (..)
+  , oauthError
+  )
+import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
+import Hx.OAuth2.Core.Scope (Scopes, empty, parseScopes)
+import Hx.OAuth2.Core.Types
+  ( AuthorizationCode (..)
+  , ClientId (..)
+  , CodeChallenge (..)
+  , CodeVerifier (..)
+  , RedirectUri (..)
+  , ResourceIndicator (..)
+  , StateValue (..)
+  )
+import Hx.OAuth2.Core.Validation (Validation (..), andThen, failure)
+
+newtype Params = Params (Map Text [Text])
+  deriving stock (Eq, Show)
+
+data RequestError = RequestError
+  { requestErrorCode :: ErrorCode
+  , requestErrorParam :: Maybe Text
+  , requestErrorDetail :: Text
+  }
+  deriving stock (Eq, Show)
+
+type Decoded = Validation (NonEmpty RequestError)
+
+data ResponseType = CodeResponse
+  deriving stock (Eq, Show)
+
+data ChallengeMethod = S256
+  deriving stock (Eq, Show)
+
+data AuthorizationRequest = AuthorizationRequest
+  { requestedResponseType :: ResponseType
+  , requestedClient :: ClientId
+  , requestedRedirect :: Maybe ValidRedirect
+  , requestedScope :: Scopes
+  , requestedState :: Maybe StateValue
+  , requestedChallenge :: CodeChallenge
+  , requestedChallengeMethod :: ChallengeMethod
+  , requestedResources :: [ResourceIndicator]
+  }
+  deriving stock (Eq, Show)
+
+data AuthorizationCodeRequest = AuthorizationCodeRequest
+  { exchangedCode :: AuthorizationCode
+  , exchangedRedirect :: Maybe RedirectUri
+  , exchangedVerifier :: CodeVerifier
+  , exchangedClient :: Maybe ClientId
+  , exchangedResources :: [ResourceIndicator]
+  }
+  deriving stock (Show)
+
+newtype TokenRequest = AuthorizationCodeGrant AuthorizationCodeRequest
+  deriving stock (Show)
+
+fromPairs :: [(Text, Text)] -> Params
+fromPairs = Params . Map.fromListWith (flip (<>)) . map (fmap pure)
+
+authorizationParams :: [Text]
+authorizationParams =
+  [ "response_type"
+  , "client_id"
+  , "redirect_uri"
+  , "scope"
+  , "state"
+  , "code_challenge"
+  , "code_challenge_method"
+  , "resource"
+  ]
+
+tokenParams :: [Text]
+tokenParams =
+  [ "grant_type"
+  , "code"
+  , "redirect_uri"
+  , "code_verifier"
+  , "client_id"
+  , "client_secret"
+  , "client_assertion"
+  , "client_assertion_type"
+  , "resource"
+  ]
+
+invalid :: Text -> Text -> Decoded a
+invalid name detail =
+  failure (RequestError InvalidRequest (Just name) detail :| [])
+
+refuse :: ErrorCode -> Text -> Text -> Decoded a
+refuse code name detail =
+  failure (RequestError code (Just name) detail :| [])
+
+values :: Text -> Params -> [Text]
+values name (Params m) = Map.findWithDefault [] name m
+
+single :: Text -> Params -> Decoded (Maybe Text)
+single name p = case values name p of
+  [] -> pure Nothing
+  [v] -> pure (Just v)
+  _ -> invalid name "given more than once"
+
+required :: Text -> Params -> Decoded Text
+required name p = case values name p of
+  [] -> invalid name "missing"
+  [v] | not (T.null v) -> pure v
+  [_] -> invalid name "empty"
+  _ -> invalid name "given more than once"
+
+known :: [Text] -> Params -> Decoded ()
+known allowed (Params m) =
+  case filter (`notElem` allowed) (Map.keys m) of
+    [] -> pure ()
+    extra -> invalid (T.intercalate "," extra) "not a parameter of this request"
+
+decodeAuthorizationRequest :: Params -> Decoded AuthorizationRequest
+decodeAuthorizationRequest p =
+  AuthorizationRequest
+    <$> (known authorizationParams p *> responseType)
+    <*> client
+    <*> redirect
+    <*> scopes
+    <*> state
+    <*> challenge
+    <*> challengeMethod
+    <*> resources
+ where
+  responseType =
+    required "response_type" p `andThen` \case
+      "code" -> pure CodeResponse
+      other ->
+        refuse
+          UnsupportedResponseType
+          "response_type"
+          ("unsupported: " <> other)
+  client = ClientId <$> required "client_id" p
+  redirect =
+    single "redirect_uri" p `andThen` \case
+      Nothing -> pure Nothing
+      Just raw -> case parseRedirect raw of
+        Left e -> refuse InvalidRequest "redirect_uri" (T.pack (show e))
+        Right r -> pure (Just r)
+  scopes =
+    single "scope" p `andThen` \case
+      Nothing -> pure empty
+      Just raw -> case parseScopes raw of
+        Left _ -> refuse InvalidScope "scope" "not a scope string"
+        Right s -> pure s
+  state = fmap StateValue <$> single "state" p
+  challenge =
+    required "code_challenge" p `andThen` \raw ->
+      if isChallenge raw
+        then pure (CodeChallenge raw)
+        else invalid "code_challenge" "not a proof key challenge"
+  challengeMethod =
+    required "code_challenge_method" p `andThen` \case
+      "S256" -> pure S256
+      other -> invalid "code_challenge_method" ("unsupported: " <> other)
+  resources = pure (map ResourceIndicator (values "resource" p))
+
+decodeTokenRequest :: Params -> Decoded TokenRequest
+decodeTokenRequest p =
+  known tokenParams p
+    *> ( required "grant_type" p `andThen` \case
+          "authorization_code" ->
+            AuthorizationCodeGrant <$> authorizationCode
+          other ->
+            refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
+       )
+ where
+  authorizationCode =
+    AuthorizationCodeRequest
+      <$> (AuthorizationCode <$> required "code" p)
+      <*> (fmap RedirectUri <$> single "redirect_uri" p)
+      <*> verifier
+      <*> (fmap ClientId <$> single "client_id" p)
+      <*> pure (map ResourceIndicator (values "resource" p))
+  verifier =
+    required "code_verifier" p `andThen` \raw ->
+      if isChallenge raw
+        then pure (CodeVerifier raw)
+        else invalid "code_verifier" "not a proof key verifier"
+
+isChallenge :: Text -> Bool
+isChallenge t =
+  T.length t >= 43 && T.length t <= 128 && T.all unreserved t
+ where
+  unreserved c =
+    (c >= 'A' && c <= 'Z')
+      || (c >= 'a' && c <= 'z')
+      || (c >= '0' && c <= '9')
+      || c `elem` ("-._~" :: String)
+
+toOAuthError :: NonEmpty RequestError -> OAuthError
+toOAuthError errs =
+  (oauthError (requestErrorCode first)){errorDescription = Just detail}
+ where
+  first = NE.head errs
+  detail = T.intercalate "; " (map render (NE.toList errs))
+  render e = maybe "" (<> ": ") (requestErrorParam e) <> requestErrorDetail e

@@ -2,6 +2,7 @@ module Main (main) where
 
 import qualified Hx.OAuth2.Core.ErrorTest as ErrorTest
 import qualified Hx.OAuth2.Core.RedirectTest as RedirectTest
+import qualified Hx.OAuth2.Core.RequestTest as RequestTest
 import qualified Hx.OAuth2.Core.ScopeTest as ScopeTest
 import qualified Hx.OAuth2.Core.TimeTest as TimeTest
 import qualified Hx.OAuth2.Core.TypesTest as TypesTest
@@ -19,5 +20,6 @@ main =
         , ErrorTest.tests
         , TimeTest.tests
         , RedirectTest.tests
+        , RequestTest.tests
         ]
     )
