@@ -35,6 +35,7 @@ library core
   visibility:      public
   hs-source-dirs:  modules/core/src
   exposed-modules:
+    Hx.OAuth2.Core.Client
     Hx.OAuth2.Core.Entropy
     Hx.OAuth2.Core.Error
     Hx.OAuth2.Core.Redirect
@@ -73,3 +74,4 @@ test-suite core-test
     , tasty-hunit      >=0.10 && <0.11
     , tasty-quickcheck >=0.10 && <0.12
     , text
+

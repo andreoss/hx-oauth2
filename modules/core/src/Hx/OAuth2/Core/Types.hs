@@ -11,6 +11,7 @@ module Hx.OAuth2.Core.Types
   , Jti (..)
   , KeyId (..)
   , UserCode (..)
+  , Fingerprint (..)
   , Sensitive (..)
   , ClientSecret (..)
   , AuthorizationCode (..)
@@ -21,6 +22,7 @@ module Hx.OAuth2.Core.Types
   , CodeChallenge (..)
   ) where
 
+import Data.ByteString (ByteString)
 import Data.String (IsString)
 import Data.Text (Text)
 
@@ -71,6 +73,12 @@ newtype KeyId = KeyId Text
 newtype UserCode = UserCode Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, IsString)
+
+newtype Fingerprint = Fingerprint ByteString
+  deriving newtype (Eq, Ord)
+
+instance Show Fingerprint where
+  show _ = "Fingerprint <opaque>"
 
 class Sensitive a where
   reveal :: a -> Text
