@@ -1,0 +1,152 @@
+module Hx.OAuth2.Store.MemoryTest (tests) where
+
+import qualified Data.ByteString.Char8 as BC
+import Hx.OAuth2.Core.Client
+  ( AuthMethod (..)
+  , Client (..)
+  , GrantType (..)
+  )
+import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Time (Instant (..))
+import Hx.OAuth2.Core.Types (ClientId (..), Fingerprint (..))
+import Hx.OAuth2.Store.Memory
+import Hx.OAuth2.Store.Ports
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (testCase, (@?=))
+
+fingerprint :: String -> Fingerprint
+fingerprint = Fingerprint . BC.pack
+
+client :: Client
+client =
+  Client
+    { clientIdentifier = ClientId "web"
+    , clientSecretHash = Nothing
+    , clientRedirects = []
+    , clientGrants = [AuthorizationCodeGrantType]
+    , clientScopes = Scope.fromList ["read"]
+    , clientAuthMethod = NoAuthentication
+    }
+
+storedCode :: Instant -> StoredCode
+storedCode expiry =
+  StoredCode
+    { codeClient = ClientId "web"
+    , codeSubject = "alice"
+    , codeRedirect = Nothing
+    , codeScope = Scope.fromList ["read"]
+    , codeChallenge = "challenge"
+    , codeResources = []
+    , codeExpiry = expiry
+    }
+
+storedToken :: Instant -> StoredToken
+storedToken expiry =
+  StoredToken
+    { tokenClient = ClientId "web"
+    , tokenSubject = Just "alice"
+    , tokenScope = Scope.fromList ["read"]
+    , tokenResources = []
+    , tokenExpiry = expiry
+    }
+
+tests :: TestTree
+tests =
+  testGroup
+    "memory"
+    [ testGroup "clients" [findsRegistered, missesUnregistered]
+    , testGroup
+        "codes"
+        [ consumesOnce
+        , refusesSecondUse
+        , refusesExpired
+        , removesExpired
+        , missesUnknown
+        ]
+    , testGroup
+        "tokens"
+        [ findsSaved
+        , missesExpiredToken
+        , missesDeleted
+        , keepsOthersOnDelete
+        ]
+    ]
+
+findsRegistered :: TestTree
+findsRegistered = testCase "a registered client is found" $ do
+  store <- newClientStore [client]
+  found <- findClient store (ClientId "web")
+  fmap clientIdentifier found @?= Just (ClientId "web")
+
+missesUnregistered :: TestTree
+missesUnregistered = testCase "an unregistered client is not found" $ do
+  store <- newClientStore [client]
+  found <- findClient store (ClientId "other")
+  fmap clientIdentifier found @?= Nothing
+
+consumesOnce :: TestTree
+consumesOnce = testCase "a code is answered once" $ do
+  store <- newCodeStore
+  saveCode store (fingerprint "a") (storedCode (Instant 100))
+  taken <- consumeCode store (fingerprint "a") (Instant 50)
+  taken @?= Just (storedCode (Instant 100))
+
+refusesSecondUse :: TestTree
+refusesSecondUse = testCase "a code is not answered twice" $ do
+  store <- newCodeStore
+  saveCode store (fingerprint "a") (storedCode (Instant 100))
+  _ <- consumeCode store (fingerprint "a") (Instant 50)
+  again <- consumeCode store (fingerprint "a") (Instant 50)
+  again @?= Nothing
+
+refusesExpired :: TestTree
+refusesExpired = testCase "a code past its deadline is not answered" $ do
+  store <- newCodeStore
+  saveCode store (fingerprint "a") (storedCode (Instant 100))
+  taken <- consumeCode store (fingerprint "a") (Instant 101)
+  taken @?= Nothing
+
+removesExpired :: TestTree
+removesExpired = testCase "a code past its deadline is gone" $ do
+  store <- newCodeStore
+  saveCode store (fingerprint "a") (storedCode (Instant 100))
+  _ <- consumeCode store (fingerprint "a") (Instant 101)
+  again <- consumeCode store (fingerprint "a") (Instant 50)
+  again @?= Nothing
+
+missesUnknown :: TestTree
+missesUnknown = testCase "an unknown code is not answered" $ do
+  store <- newCodeStore
+  taken <- consumeCode store (fingerprint "none") (Instant 50)
+  taken @?= Nothing
+
+findsSaved :: TestTree
+findsSaved = testCase "a saved token is found" $ do
+  store <- newTokenStore
+  saveToken store (fingerprint "t") (storedToken (Instant 100))
+  found <- findToken store (fingerprint "t") (Instant 50)
+  found @?= Just (storedToken (Instant 100))
+
+missesExpiredToken :: TestTree
+missesExpiredToken = testCase "a token past its deadline is not found" $ do
+  store <- newTokenStore
+  saveToken store (fingerprint "t") (storedToken (Instant 100))
+  found <- findToken store (fingerprint "t") (Instant 101)
+  found @?= Nothing
+
+missesDeleted :: TestTree
+missesDeleted = testCase "a deleted token is not found" $ do
+  store <- newTokenStore
+  saveToken store (fingerprint "t") (storedToken (Instant 100))
+  deleteToken store (fingerprint "t")
+  found <- findToken store (fingerprint "t") (Instant 50)
+  found @?= Nothing
+
+keepsOthersOnDelete :: TestTree
+keepsOthersOnDelete = testCase "deleting one token keeps the rest" $ do
+  store <- newTokenStore
+  saveToken store (fingerprint "t") (storedToken (Instant 100))
+  saveToken store (fingerprint "u") (storedToken (Instant 200))
+  deleteToken store (fingerprint "t")
+  found <- findToken store (fingerprint "u") (Instant 50)
+  found @?= Just (storedToken (Instant 200))
