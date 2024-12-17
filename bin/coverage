@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+threshold=${COVERAGE_THRESHOLD:-85}
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+build="$root/dist-newstyle/build"
+
+cabal build all --enable-tests --enable-coverage >/dev/null
+cabal test all --enable-coverage >/dev/null
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+tix=$(find "$build" -name '*.tix')
+[ -n "$tix" ] || { echo "coverage: nothing measured"; exit 1; }
+
+first=""
+for t in $tix; do
+  if [ -z "$first" ]; then
+    cp "$t" "$work/all.tix"
+    first=done
+  else
+    hpc sum --union --output="$work/next.tix" "$work/all.tix" "$t" >/dev/null
+    mv "$work/next.tix" "$work/all.tix"
+  fi
+done
+
+dirs=""
+for d in $(find "$build" -path '*/hpc/vanilla/mix/*' -type d); do
+  dirs="$dirs --hpcdir=$(dirname "$d")"
+done
+
+excluded=""
+for d in $(find "$build" -path '*/t/*/hpc/vanilla/mix/*' -type d); do
+  for m in $(find "$d" -name '*.mix' -exec basename {} .mix \;); do
+    excluded="$excluded --exclude=$m"
+  done
+done
+
+used=$(hpc report "$work/all.tix" $dirs $excluded |
+  sed -n 's/^ *\([0-9]*\)% expressions used.*/\1/p' | tail -1)
+
+[ -n "$used" ] || { echo "coverage: no report produced"; exit 1; }
+
+echo "coverage: ${used}% of expressions, gate ${threshold}%"
+[ "$used" -ge "$threshold" ] || { echo "coverage: below the gate"; exit 1; }
