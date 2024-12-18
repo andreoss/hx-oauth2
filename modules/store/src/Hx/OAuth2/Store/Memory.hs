@@ -13,6 +13,7 @@ import Control.Concurrent.STM
   , readTVar
   , writeTVar
   )
+import Control.Monad.IO.Class (MonadIO (..))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Hx.OAuth2.Core.Client (Client, clientIdentifier)
@@ -20,48 +21,68 @@ import Hx.OAuth2.Core.Time (Instant, hasExpired)
 import Hx.OAuth2.Core.Types (ClientId, Fingerprint)
 import Hx.OAuth2.Store.Ports
   ( ClientStore (..)
+  , CodeOutcome (..)
   , CodeStore (..)
   , StoredCode (..)
   , StoredToken (..)
   , TokenStore (..)
   )
 
-newClientStore :: [Client] -> IO (ClientStore IO)
+newClientStore :: (MonadIO m) => [Client] -> IO (ClientStore m)
 newClientStore clients = do
   registry <- newTVarIO (Map.fromList [(clientIdentifier c, c) | c <- clients])
-  pure (ClientStore (lookupIn registry))
+  pure (ClientStore (\cid -> liftIO (lookupIn registry cid)))
  where
   lookupIn :: TVar (Map ClientId Client) -> ClientId -> IO (Maybe Client)
   lookupIn registry cid = Map.lookup cid <$> atomically (readTVar registry)
 
-newCodeStore :: IO (CodeStore IO)
+newCodeStore :: (MonadIO m) => IO (CodeStore m)
 newCodeStore = do
-  codes <- newTVarIO Map.empty
+  live <- newTVarIO Map.empty
+  spent <- newTVarIO Map.empty
   pure
     CodeStore
-      { saveCode = \fp c -> atomically (modifyTVar' codes (Map.insert fp c))
-      , consumeCode = \fp t -> atomically (take' codes fp t)
+      { saveCode = \fp c -> liftIO (atomically (modifyTVar' live (Map.insert fp c)))
+      , consumeCode = \fp t -> liftIO (atomically (take' live spent fp t))
+      , recordIssued = \code token ->
+          liftIO (atomically (modifyTVar' spent (Map.adjust (token :) code)))
       }
  where
-  take' codes fp current = do
-    held <- readTVar codes
+  take'
+    :: TVar (Map Fingerprint StoredCode)
+    -> TVar (Map Fingerprint [Fingerprint])
+    -> Fingerprint
+    -> Instant
+    -> STM CodeOutcome
+  take' live spent fp current = do
+    held <- readTVar live
     case Map.lookup fp held of
-      Nothing -> pure Nothing
       Just c -> do
-        writeTVar codes (Map.delete fp held)
-        pure (if hasExpired (codeExpiry c) current then Nothing else Just c)
+        writeTVar live (Map.delete fp held)
+        if hasExpired (codeExpiry c) current
+          then pure CodeExpired
+          else do
+            modifyTVar' spent (Map.insert fp [])
+            pure (CodeFresh c)
+      Nothing -> do
+        taken <- readTVar spent
+        pure (maybe CodeUnknown CodeReplayed (Map.lookup fp taken))
 
-newTokenStore :: IO (TokenStore IO)
+newTokenStore :: (MonadIO m) => IO (TokenStore m)
 newTokenStore = do
   tokens <- newTVarIO Map.empty
   pure
     TokenStore
-      { saveToken = \fp t -> atomically (modifyTVar' tokens (Map.insert fp t))
-      , findToken = \fp t -> atomically (read' tokens fp t)
-      , deleteToken = \fp -> atomically (modifyTVar' tokens (Map.delete fp))
+      { saveToken = \fp t -> liftIO (atomically (modifyTVar' tokens (Map.insert fp t)))
+      , findToken = \fp t -> liftIO (atomically (read' tokens fp t))
+      , deleteToken = \fp -> liftIO (atomically (modifyTVar' tokens (Map.delete fp)))
       }
  where
-  read' :: TVar (Map Fingerprint StoredToken) -> Fingerprint -> Instant -> STM (Maybe StoredToken)
+  read'
+    :: TVar (Map Fingerprint StoredToken)
+    -> Fingerprint
+    -> Instant
+    -> STM (Maybe StoredToken)
   read' tokens fp current = do
     held <- readTVar tokens
     case Map.lookup fp held of

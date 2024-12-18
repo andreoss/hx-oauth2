@@ -60,6 +60,7 @@ library jose
   exposed-modules:
     Hx.OAuth2.Jose.Base64
     Hx.OAuth2.Jose.Digest
+    Hx.OAuth2.Jose.Entropy
 
   build-depends:
     , base
@@ -83,6 +84,21 @@ library store
     , containers
     , hx-oauth2:core
     , stm              >=2.5 && <2.6
+
+library server
+  import:         lang
+  visibility:     public
+  hs-source-dirs: modules/server/src
+  exposed-modules:
+    Hx.OAuth2.Server.ClientAuth
+    Hx.OAuth2.Server.Issue
+
+  build-depends:
+    , base
+    , hx-oauth2:core
+    , hx-oauth2:jose
+    , hx-oauth2:store
+    , text
 
 test-suite core-test
   import:         lang
@@ -138,3 +154,22 @@ test-suite store-test
     , hx-oauth2:store
     , tasty
     , tasty-hunit
+
+test-suite server-test
+  import:         lang
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: modules/server/test
+  main-is:        Main.hs
+  other-modules:
+    Hx.OAuth2.Server.ClientAuthTest
+    Hx.OAuth2.Server.Fixture
+
+  build-depends:
+    , base
+    , hx-oauth2:core
+    , hx-oauth2:jose
+    , hx-oauth2:server
+    , hx-oauth2:store
+    , tasty
+    , tasty-hunit
+    , text
