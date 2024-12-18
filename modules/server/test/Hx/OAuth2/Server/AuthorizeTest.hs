@@ -1,0 +1,138 @@
+module Hx.OAuth2.Server.AuthorizeTest (tests) where
+
+import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
+import Hx.OAuth2.Core.Redirect (redirectValue)
+import Hx.OAuth2.Core.Request (AuthorizationRequest (..))
+import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
+import Hx.OAuth2.Core.Types
+  ( ClientId (..)
+  , RedirectUri (..)
+  , Sensitive (..)
+  , StateValue (..)
+  )
+import Hx.OAuth2.Server.Authorize
+import Hx.OAuth2.Server.Fake (Fake, runFake)
+import Hx.OAuth2.Server.Fixture
+  ( authorizationRequest
+  , confidential
+  , publicClient
+  , redirectOf
+  )
+import Hx.OAuth2.Store.Memory (newClientStore, newCodeStore)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (assertBool, testCase, (@?=))
+
+run
+  :: [Client]
+  -> AuthorizationRequest
+  -> IO (Either Refusal Granted)
+run clients request = do
+  store <- newClientStore clients
+  codes <- newCodeStore
+  runFake (Instant 1000) (act store codes)
+ where
+  act store codes =
+    authorize store codes defaultLifetimes "alice" request
+      :: Fake (Either Refusal Granted)
+
+refusalOf :: Either Refusal a -> Maybe Refusal
+refusalOf = either Just (const Nothing)
+
+tests :: TestTree
+tests =
+  testGroup
+    "authorize"
+    [ grantsACode
+    , answersOnTheRegisteredEndpoint
+    , carriesTheStateBack
+    , issuesDistinctCodes
+    , refusesUnknownClientDirectly
+    , refusesUnregisteredEndpointDirectly
+    , refusesUnregisteredGrantOnRedirect
+    , refusesWiderScopeOnRedirect
+    , defaultsToRegisteredScope
+    ]
+
+grantsACode :: TestTree
+grantsACode = testCase "consent produces a code" $ do
+  r <- run [confidential] (authorizationRequest (ClientId "web") "read")
+  assertBool "refused" (either (const False) (const True) r)
+
+answersOnTheRegisteredEndpoint :: TestTree
+answersOnTheRegisteredEndpoint = testCase "the endpoint is the registered one" $ do
+  r <- run [confidential] (authorizationRequest (ClientId "web") "read")
+  fmap (redirectValue . grantedRedirect) r
+    @?= Right (RedirectUri "https://client.example/cb")
+
+carriesTheStateBack :: TestTree
+carriesTheStateBack = testCase "the state is carried back" $ do
+  r <- run [confidential] (authorizationRequest (ClientId "web") "read")
+  fmap grantedState r @?= Right (Just (StateValue "xyz"))
+
+issuesDistinctCodes :: TestTree
+issuesDistinctCodes = testCase "two grants do not share a code" $ do
+  store <- newClientStore [confidential]
+  codes <- newCodeStore
+  pair <- runFake (Instant 1000) $ do
+    a <- authorize store codes defaultLifetimes "alice" request
+    b <- authorize store codes defaultLifetimes "alice" request
+    pure (codeOf a, codeOf b)
+  uncurry (/=) pair @?= True
+ where
+  request = authorizationRequest (ClientId "web") "read"
+  codeOf = either (const "") (reveal . grantedCode)
+
+refusesUnknownClientDirectly :: TestTree
+refusesUnknownClientDirectly = testCase "an unknown client is not redirected" $ do
+  r <- run [confidential] (authorizationRequest (ClientId "ghost") "read")
+  fmap isDirect (refusalOf r) @?= Just True
+
+refusesUnregisteredEndpointDirectly :: TestTree
+refusesUnregisteredEndpointDirectly =
+  testCase "an unregistered endpoint is not redirected to" $ do
+    r <- run [confidential] elsewhere
+    fmap isDirect (refusalOf r) @?= Just True
+ where
+  elsewhere =
+    (authorizationRequest (ClientId "web") "read")
+      { requestedRedirect = Just (redirectOf "https://attacker.example/cb")
+      }
+
+refusesUnregisteredGrantOnRedirect :: TestTree
+refusesUnregisteredGrantOnRedirect =
+  testCase "a grant not registered is refused on the redirection" $ do
+    r <- run [stripped] (authorizationRequest (ClientId "web") "read")
+    fmap codeOfRefusal (refusalOf r) @?= Just (Just UnauthorizedClient)
+ where
+  stripped = confidential{clientGrants = []}
+
+refusesWiderScopeOnRedirect :: TestTree
+refusesWiderScopeOnRedirect =
+  testCase "a scope beyond the registration is refused" $ do
+    r <- run [confidential] (authorizationRequest (ClientId "web") "read admin")
+    fmap codeOfRefusal (refusalOf r) @?= Just (Just InvalidScope)
+
+defaultsToRegisteredScope :: TestTree
+defaultsToRegisteredScope = testCase "an absent scope takes the registration" $ do
+  store <- newClientStore [publicClient]
+  codes <- newCodeStore
+  granted <- runFake (Instant 1000) (authorize store codes defaultLifetimes "alice" request)
+  fmap (const ()) granted @?= Right ()
+ where
+  request =
+    (authorizationRequest (ClientId "app") "")
+      { requestedRedirect = Just (redirectOf "com.example.app:/cb")
+      , requestedScope = Scope.empty
+      }
+
+isDirect :: Refusal -> Bool
+isDirect = \case
+  Direct _ -> True
+  ViaRedirect{} -> False
+
+codeOfRefusal :: Refusal -> Maybe ErrorCode
+codeOfRefusal = \case
+  Direct _ -> Nothing
+  ViaRedirect _ _ e -> Just (errorCode e)

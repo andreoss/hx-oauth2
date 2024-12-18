@@ -90,8 +90,10 @@ library server
   visibility:     public
   hs-source-dirs: modules/server/src
   exposed-modules:
+    Hx.OAuth2.Server.Authorize
     Hx.OAuth2.Server.ClientAuth
     Hx.OAuth2.Server.Issue
+    Hx.OAuth2.Server.Token
 
   build-depends:
     , base
@@ -161,11 +163,15 @@ test-suite server-test
   hs-source-dirs: modules/server/test
   main-is:        Main.hs
   other-modules:
+    Hx.OAuth2.Server.AuthorizeTest
     Hx.OAuth2.Server.ClientAuthTest
+    Hx.OAuth2.Server.Fake
     Hx.OAuth2.Server.Fixture
+    Hx.OAuth2.Server.TokenTest
 
   build-depends:
     , base
+    , bytestring
     , hx-oauth2:core
     , hx-oauth2:jose
     , hx-oauth2:server
@@ -173,3 +179,4 @@ test-suite server-test
     , tasty
     , tasty-hunit
     , text
+    , transformers  >=0.6 && <0.7

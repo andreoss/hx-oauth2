@@ -1,6 +1,7 @@
 module Hx.OAuth2.Store.Ports
   ( ClientStore (..)
   , StoredCode (..)
+  , CodeOutcome (..)
   , CodeStore (..)
   , StoredToken (..)
   , TokenStore (..)
@@ -33,9 +34,17 @@ data StoredCode = StoredCode
   }
   deriving stock (Eq, Show)
 
+data CodeOutcome
+  = CodeFresh StoredCode
+  | CodeReplayed [Fingerprint]
+  | CodeExpired
+  | CodeUnknown
+  deriving stock (Eq, Show)
+
 data CodeStore m = CodeStore
   { saveCode :: Fingerprint -> StoredCode -> m ()
-  , consumeCode :: Fingerprint -> Instant -> m (Maybe StoredCode)
+  , consumeCode :: Fingerprint -> Instant -> m CodeOutcome
+  , recordIssued :: Fingerprint -> Fingerprint -> m ()
   }
 
 data StoredToken = StoredToken

@@ -1,7 +1,17 @@
 module Main (main) where
 
+import qualified Hx.OAuth2.Server.AuthorizeTest as AuthorizeTest
 import qualified Hx.OAuth2.Server.ClientAuthTest as ClientAuthTest
+import qualified Hx.OAuth2.Server.TokenTest as TokenTest
 import Test.Tasty (defaultMain, testGroup)
 
 main :: IO ()
-main = defaultMain (testGroup "server" [ClientAuthTest.tests])
+main =
+  defaultMain
+    ( testGroup
+        "server"
+        [ ClientAuthTest.tests
+        , AuthorizeTest.tests
+        , TokenTest.tests
+        ]
+    )

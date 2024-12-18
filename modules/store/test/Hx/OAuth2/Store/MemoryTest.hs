@@ -59,6 +59,7 @@ tests =
         "codes"
         [ consumesOnce
         , refusesSecondUse
+        , remembersIssued
         , refusesExpired
         , removesExpired
         , missesUnknown
@@ -89,7 +90,7 @@ consumesOnce = testCase "a code is answered once" $ do
   store <- newCodeStore
   saveCode store (fingerprint "a") (storedCode (Instant 100))
   taken <- consumeCode store (fingerprint "a") (Instant 50)
-  taken @?= Just (storedCode (Instant 100))
+  taken @?= CodeFresh (storedCode (Instant 100))
 
 refusesSecondUse :: TestTree
 refusesSecondUse = testCase "a code is not answered twice" $ do
@@ -97,14 +98,14 @@ refusesSecondUse = testCase "a code is not answered twice" $ do
   saveCode store (fingerprint "a") (storedCode (Instant 100))
   _ <- consumeCode store (fingerprint "a") (Instant 50)
   again <- consumeCode store (fingerprint "a") (Instant 50)
-  again @?= Nothing
+  again @?= CodeReplayed []
 
 refusesExpired :: TestTree
 refusesExpired = testCase "a code past its deadline is not answered" $ do
   store <- newCodeStore
   saveCode store (fingerprint "a") (storedCode (Instant 100))
   taken <- consumeCode store (fingerprint "a") (Instant 101)
-  taken @?= Nothing
+  taken @?= CodeExpired
 
 removesExpired :: TestTree
 removesExpired = testCase "a code past its deadline is gone" $ do
@@ -112,13 +113,13 @@ removesExpired = testCase "a code past its deadline is gone" $ do
   saveCode store (fingerprint "a") (storedCode (Instant 100))
   _ <- consumeCode store (fingerprint "a") (Instant 101)
   again <- consumeCode store (fingerprint "a") (Instant 50)
-  again @?= Nothing
+  again @?= CodeUnknown
 
 missesUnknown :: TestTree
 missesUnknown = testCase "an unknown code is not answered" $ do
   store <- newCodeStore
   taken <- consumeCode store (fingerprint "none") (Instant 50)
-  taken @?= Nothing
+  taken @?= CodeUnknown
 
 findsSaved :: TestTree
 findsSaved = testCase "a saved token is found" $ do
@@ -150,3 +151,12 @@ keepsOthersOnDelete = testCase "deleting one token keeps the rest" $ do
   deleteToken store (fingerprint "t")
   found <- findToken store (fingerprint "u") (Instant 50)
   found @?= Just (storedToken (Instant 200))
+
+remembersIssued :: TestTree
+remembersIssued = testCase "a replay names what the code issued" $ do
+  store <- newCodeStore
+  saveCode store (fingerprint "a") (storedCode (Instant 100))
+  _ <- consumeCode store (fingerprint "a") (Instant 50)
+  recordIssued store (fingerprint "a") (fingerprint "token")
+  again <- consumeCode store (fingerprint "a") (Instant 50)
+  again @?= CodeReplayed [fingerprint "token"]
