@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+
+	"golang.org/x/oauth2"
+)
+
+func main() {
+	base := os.Getenv("OAUTH2_BASE")
+	if base == "" {
+		base = "http://127.0.0.1:8080"
+	}
+
+	config := oauth2.Config{
+		ClientID:     env("OAUTH2_CLIENT_ID", "web"),
+		ClientSecret: env("OAUTH2_CLIENT_SECRET", "s3cret"),
+		RedirectURL:  env("OAUTH2_REDIRECT_URI", "https://client.example/cb"),
+		Scopes:       []string{"read"},
+		Endpoint: oauth2.Endpoint{
+			AuthURL:   base + "/authorize",
+			TokenURL:  base + "/token",
+			AuthStyle: oauth2.AuthStyleInHeader,
+		},
+	}
+
+	verifier := oauth2.GenerateVerifier()
+	target := config.AuthCodeURL("xyz", oauth2.S256ChallengeOption(verifier))
+
+	code, state, err := follow(target)
+	if err != nil {
+		fail("authorization", err)
+	}
+	if state != "xyz" {
+		fail("state", fmt.Errorf("got %q", state))
+	}
+	report("authorization code received")
+
+	token, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(verifier))
+	if err != nil {
+		fail("exchange", err)
+	}
+	if token.AccessToken == "" {
+		fail("exchange", fmt.Errorf("no access token"))
+	}
+	if token.TokenType != "Bearer" {
+		fail("exchange", fmt.Errorf("token type %q", token.TokenType))
+	}
+	if token.Expiry.IsZero() {
+		fail("exchange", fmt.Errorf("no expiry"))
+	}
+	report("token issued")
+
+	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(verifier)); err == nil {
+		fail("replay", fmt.Errorf("a spent code was accepted"))
+	}
+	report("replayed code refused")
+
+	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(oauth2.GenerateVerifier())); err == nil {
+		fail("verifier", fmt.Errorf("a wrong verifier was accepted"))
+	}
+	report("wrong verifier refused")
+
+	fmt.Println("oracle: every flow agreed")
+}
+
+func follow(target string) (string, string, error) {
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	response, err := client.Get(target)
+	if err != nil {
+		return "", "", err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusFound {
+		return "", "", fmt.Errorf("status %d", response.StatusCode)
+	}
+	location, err := url.Parse(response.Header.Get("Location"))
+	if err != nil {
+		return "", "", err
+	}
+	query := location.Query()
+	if query.Get("error") != "" {
+		return "", "", fmt.Errorf("refused: %s", query.Get("error"))
+	}
+	if query.Get("code") == "" {
+		return "", "", fmt.Errorf("no code in %q", location.String())
+	}
+	return query.Get("code"), query.Get("state"), nil
+}
+
+func env(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func report(step string) {
+	fmt.Println("oracle:", step)
+}
+
+func fail(step string, err error) {
+	fmt.Fprintf(os.Stderr, "oracle: %s failed: %v\n", step, err)
+	os.Exit(1)
+}

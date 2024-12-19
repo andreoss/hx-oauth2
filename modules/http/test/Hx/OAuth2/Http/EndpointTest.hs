@@ -1,0 +1,258 @@
+module Hx.OAuth2.Http.EndpointTest (tests) where
+
+import Data.Aeson (decode)
+import qualified Data.CaseInsensitive as CI
+import qualified Data.ByteString.Lazy as BL
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import Hx.OAuth2.Core.Client
+  ( AuthMethod (..)
+  , Client (..)
+  , GrantType (..)
+  )
+import Hx.OAuth2.Core.Redirect (parseRedirect)
+import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Time (defaultLifetimes)
+import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
+import Hx.OAuth2.Http.Wire (ErrorResponse (..), TokenResponse (..))
+import Hx.OAuth2.Jose.Base64 (encodeBase64)
+import Hx.OAuth2.Jose.Digest (hashSecret)
+import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Runtime (App, application)
+import Hx.OAuth2.Store.Memory
+  ( newClientStore
+  , newCodeStore
+  , newTokenStore
+  )
+import Network.HTTP.Client
+  ( Manager
+  , Request (..)
+  , Response (..)
+  , defaultManagerSettings
+  , httpLbs
+  , newManager
+  , parseRequest
+  , urlEncodedBody
+  )
+import Network.HTTP.Types (statusCode)
+import Network.Wai.Handler.Warp (Port, testWithApplication)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+
+verifier :: Text
+verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+
+challenge :: Text
+challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+registered :: Client
+registered =
+  Client
+    { clientIdentifier = ClientId "web"
+    , clientSecretHash = Just (hashSecret (ClientSecret "s3cret"))
+    , clientRedirects = either (const []) pure endpoint
+    , clientGrants = [AuthorizationCodeGrantType]
+    , clientScopes = Scope.fromList ["read", "write"]
+    , clientAuthMethod = ClientSecretBasic
+    }
+ where
+  endpoint = parseRedirect "https://client.example/cb"
+
+environment :: IO (Environment App)
+environment = do
+  clients <- newClientStore [registered]
+  codes <- newCodeStore
+  tokens <- newTokenStore
+  pure
+    Environment
+      { environmentClients = clients
+      , environmentCodes = codes
+      , environmentTokens = tokens
+      , environmentLifetimes = defaultLifetimes
+      , environmentSubject = pure (Just "alice")
+      }
+
+withServer :: (Manager -> Port -> IO a) -> IO a
+withServer use = do
+  built <- environment
+  manager <- newManager defaultManagerSettings
+  testWithApplication (pure (application built)) (use manager)
+
+data Answer = Answer
+  { answerStatus :: Int
+  , answerHeaders :: [(Text, Text)]
+  , answerBody :: BL.ByteString
+  }
+
+authorize :: Manager -> Port -> Text -> IO Answer
+authorize manager port extra = do
+  request <- parseRequest (T.unpack (T.pack base <> extra))
+  answerOf <$> httpLbs request{redirectCount = 0} manager
+ where
+  base =
+    "http://127.0.0.1:"
+      <> show port
+      <> "/authorize?response_type=code&client_id=web"
+      <> "&redirect_uri=https%3A%2F%2Fclient.example%2Fcb"
+      <> "&scope=read&state=xyz&code_challenge="
+      <> T.unpack challenge
+      <> "&code_challenge_method=S256"
+
+token :: Manager -> Port -> Text -> [(Text, Text)] -> IO Answer
+token manager port secret fields = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> "/token")
+  let carried =
+        urlEncodedBody
+          [(TE.encodeUtf8 k, TE.encodeUtf8 v) | (k, v) <- fields]
+          request
+  answerOf
+    <$> httpLbs
+      carried{requestHeaders = basic : requestHeaders carried}
+      manager
+ where
+  basic =
+    ( "Authorization"
+    , TE.encodeUtf8 ("Basic " <> encodeBase64 (TE.encodeUtf8 pair))
+    )
+  pair = "web:" <> secret
+
+answerOf :: Response BL.ByteString -> Answer
+answerOf response =
+  Answer
+    { answerStatus = statusCode (responseStatus response)
+    , answerHeaders =
+        [ (TE.decodeUtf8 (CI.foldedCase name), TE.decodeUtf8 value)
+        | (name, value) <- responseHeaders response
+        ]
+    , answerBody = responseBody response
+    }
+
+location :: Answer -> Maybe Text
+location = lookup "location" . answerHeaders
+
+parameter :: Text -> Answer -> Maybe Text
+parameter name answer = do
+  raw <- location answer
+  let query = T.drop 1 (T.dropWhile (/= '?') raw)
+  lookup name [asPair p | p <- T.splitOn "&" query]
+ where
+  asPair p = case T.breakOn "=" p of
+    (k, v) -> (k, T.drop 1 v)
+
+exchangeFields :: Text -> [(Text, Text)]
+exchangeFields code =
+  [ ("grant_type", "authorization_code")
+  , ("code", code)
+  , ("redirect_uri", "https://client.example/cb")
+  , ("code_verifier", verifier)
+  ]
+
+grantThen
+  :: (Manager -> Port -> Text -> IO a) -> IO a
+grantThen use = withServer $ \manager port -> do
+  granted <- authorize manager port ""
+  case parameter "code" granted of
+    Nothing -> assertFailure "the authorization answer carried no code"
+    Just code -> use manager port code
+
+tests :: TestTree
+tests =
+  testGroup
+    "endpoints"
+    [ testGroup
+        "authorize"
+        [ redirectsWithACode
+        , carriesTheState
+        , refusesAnUnknownParameter
+        , refusesThePlainMethod
+        , refusesAnotherEndpoint
+        ]
+    , testGroup
+        "token"
+        [ issuesABearerToken
+        , keepsCredentialsOutOfCaches
+        , refusesAReplay
+        , refusesAWrongVerifier
+        , refusesAWrongSecret
+        ]
+    ]
+
+redirectsWithACode :: TestTree
+redirectsWithACode = testCase "consent redirects with a code" $
+  withServer $ \manager port -> do
+    answer <- authorize manager port ""
+    (answerStatus answer, fmap T.null (parameter "code" answer))
+      @?= (302, Just False)
+
+carriesTheState :: TestTree
+carriesTheState = testCase "the state is carried back" $
+  withServer $ \manager port -> do
+    answer <- authorize manager port ""
+    parameter "state" answer @?= Just "xyz"
+
+refusesAnUnknownParameter :: TestTree
+refusesAnUnknownParameter = testCase "an unknown parameter is refused" $
+  withServer $ \manager port -> do
+    answer <- authorize manager port "&surprise=1"
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_request")
+
+refusesThePlainMethod :: TestTree
+refusesThePlainMethod = testCase "the plain challenge method is refused" $
+  withServer $ \manager port -> do
+    answer <- authorize manager port "&code_challenge_method=plain"
+    answerStatus answer @?= 400
+
+refusesAnotherEndpoint :: TestTree
+refusesAnotherEndpoint = testCase "an unregistered endpoint is refused" $
+  withServer $ \manager port -> do
+    answer <- authorize manager port "&redirect_uri=https%3A%2F%2Fevil.example"
+    answerStatus answer @?= 400
+
+issuesABearerToken :: TestTree
+issuesABearerToken = testCase "a code becomes a bearer token" $
+  grantThen $ \manager port code -> do
+    answer <- token manager port "s3cret" (exchangeFields code)
+    let issued = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap responseTokenType issued
+      , fmap responseScope issued
+      )
+      @?= (200, Just "Bearer", Just (Just "read"))
+
+keepsCredentialsOutOfCaches :: TestTree
+keepsCredentialsOutOfCaches = testCase "a token answer is never stored" $
+  grantThen $ \manager port code -> do
+    answer <- token manager port "s3cret" (exchangeFields code)
+    lookup "cache-control" (answerHeaders answer) @?= Just "no-store"
+
+refusesAReplay :: TestTree
+refusesAReplay = testCase "a replayed code is refused" $
+  grantThen $ \manager port code -> do
+    _ <- token manager port "s3cret" (exchangeFields code)
+    answer <- token manager port "s3cret" (exchangeFields code)
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_grant")
+
+refusesAWrongVerifier :: TestTree
+refusesAWrongVerifier = testCase "another verifier is refused" $
+  grantThen $ \manager port code -> do
+    answer <- token manager port "s3cret" (wrong code)
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_grant")
+ where
+  wrong code =
+    [ if k == "code_verifier" then (k, T.replicate 43 "a") else (k, v)
+    | (k, v) <- exchangeFields code
+    ]
+
+refusesAWrongSecret :: TestTree
+refusesAWrongSecret = testCase "a wrong secret is refused" $
+  grantThen $ \manager port code -> do
+    answer <- token manager port "wrong" (exchangeFields code)
+    ( answerStatus answer
+      , fmap responseError (decode (answerBody answer))
+      , lookup "www-authenticate" (answerHeaders answer)
+      )
+      @?= (401, Just "invalid_client", Just "Basic realm=\"client\"")

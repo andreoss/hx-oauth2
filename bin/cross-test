@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+port=${OAUTH2_PORT:-18080}
+base="http://127.0.0.1:${port}"
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+cabal build exe:hx-oauth2-dev >/dev/null
+server=$(cabal list-bin exe:hx-oauth2-dev)
+
+OAUTH2_PORT="$port" "$server" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+
+waited=0
+until curl -s -o /dev/null --max-time 1 "${base}/authorize"; do
+  waited=$((waited + 1))
+  if [ "$waited" -gt 100 ]; then
+    echo "cross-test: the server did not come up"
+    exit 1
+  fi
+  sleep 0.1
+done
+
+cd "$root/example/oracle"
+OAUTH2_BASE="$base" GOFLAGS=-mod=mod go run .
