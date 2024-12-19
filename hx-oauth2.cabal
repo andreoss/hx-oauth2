@@ -20,6 +20,7 @@ source-repository head
 common lang
   default-language: GHC2021
   default-extensions:
+    DataKinds
     DerivingStrategies
     LambdaCase
     OverloadedStrings
@@ -85,6 +86,23 @@ library store
     , hx-oauth2:core
     , stm              >=2.5 && <2.6
 
+library http
+  import:         lang
+  visibility:     public
+  hs-source-dirs: modules/http/src
+  exposed-modules:
+    Hx.OAuth2.Http.Api
+    Hx.OAuth2.Http.Form
+    Hx.OAuth2.Http.Wire
+
+  build-depends:
+    , aeson           >=2.1 && <2.3
+    , base
+    , hx-oauth2:core
+    , http-api-data   >=0.6 && <0.7
+    , servant         >=0.20.3 && <0.21
+    , text
+
 library server
   import:         lang
   visibility:     public
@@ -92,14 +110,22 @@ library server
   exposed-modules:
     Hx.OAuth2.Server.Authorize
     Hx.OAuth2.Server.ClientAuth
+    Hx.OAuth2.Server.Http
     Hx.OAuth2.Server.Issue
+    Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
 
   build-depends:
+    , aeson
     , base
+    , bytestring
     , hx-oauth2:core
+    , hx-oauth2:http
     , hx-oauth2:jose
     , hx-oauth2:store
+    , http-types      >=0.12 && <0.13
+    , mtl
+    , servant-server  >=0.20.3 && <0.21
     , text
 
 test-suite core-test
@@ -180,3 +206,4 @@ test-suite server-test
     , tasty-hunit
     , text
     , transformers  >=0.6 && <0.7
+

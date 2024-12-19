@@ -7,9 +7,10 @@ module Hx.OAuth2.Core.Redirect
   , parseRedirect
   , matchesRegistered
   , selectRedirect
+  , appendQuery
   ) where
 
-import Data.List (find)
+import Data.List (find, intercalate)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Hx.OAuth2.Core.Types (RedirectUri (..))
@@ -96,3 +97,14 @@ selectRedirect registered requested =
         (find (matchesRegistered r) registered)
     ([only], Nothing) -> Right only
     (_ : _, Nothing) -> Left RedirectRequired
+
+appendQuery :: ValidRedirect -> [(Text, Text)] -> Text
+appendQuery redirect params = case params of
+  [] -> raw
+  _ -> raw <> separator <> rendered
+ where
+  raw = case redirectValue redirect of RedirectUri t -> t
+  separator = if T.any (== '?') raw then "&" else "?"
+  rendered = T.pack (intercalate "&" (map pair params))
+  pair (k, v) = escape k <> "=" <> escape v
+  escape = U.escapeURIString U.isUnreserved . T.unpack

@@ -1,0 +1,214 @@
+module Hx.OAuth2.Server.Http
+  ( Environment (..)
+  , handlers
+  , tokenResponseOf
+  ) where
+
+import Control.Monad.Error.Class (MonadError (..))
+import Data.Aeson (encode)
+import qualified Data.ByteString.Char8 as BC
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Entropy (MonadEntropy)
+import Hx.OAuth2.Core.Error
+  ( ErrorCode (AccessDenied, InvalidClient, InvalidRequest)
+  , OAuthError (..)
+  , describe
+  , errorCodeText
+  , errorStatus
+  , oauthError
+  )
+import Hx.OAuth2.Core.Redirect (appendQuery)
+import Hx.OAuth2.Core.Request
+  ( AuthorizationCodeRequest (..)
+  , Params
+  , TokenRequest (..)
+  , decodeAuthorizationRequest
+  , decodeTokenRequest
+  , fromPairs
+  , paramValue
+  , toOAuthError
+  )
+import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Time (Lifetimes, MonadClock, Seconds (..))
+import Hx.OAuth2.Core.Types
+  ( ClientId (..)
+  , ClientSecret (..)
+  , Sensitive (..)
+  , StateValue (..)
+  , Subject
+  )
+import Hx.OAuth2.Core.Validation (Validation (..))
+import Hx.OAuth2.Http.Api (Api, Issued', Redirected)
+import Hx.OAuth2.Http.Wire (TokenResponse (..), errorResponseOf)
+import Hx.OAuth2.Jose.Base64 (decodeBase64)
+import Hx.OAuth2.Server.Authorize
+  ( Granted (..)
+  , Refusal (..)
+  , authorize
+  )
+import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
+import Hx.OAuth2.Server.Token (Issued (..), exchange)
+import Hx.OAuth2.Store.Ports (ClientStore, CodeStore, TokenStore)
+import Network.HTTP.Types (Query, urlDecode)
+import Servant (ServerError (..), ServerT, addHeader, (:<|>) (..))
+
+data Environment m = Environment
+  { environmentClients :: ClientStore m
+  , environmentCodes :: CodeStore m
+  , environmentTokens :: TokenStore m
+  , environmentLifetimes :: Lifetimes
+  , environmentSubject :: m (Maybe Subject)
+  }
+
+type Serving m =
+  (MonadClock m, MonadEntropy m, MonadError ServerError m)
+
+handlers :: (Serving m) => Environment m -> ServerT Api m
+handlers environment =
+  authorizeHandler environment :<|> tokenHandler environment
+
+authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
+authorizeHandler environment query =
+  case decodeAuthorizationRequest (fromPairs (pairsOf query)) of
+    Failure faults -> refuse (toOAuthError faults)
+    Success request -> do
+      subject <- environmentSubject environment
+      case subject of
+        Nothing -> refuse (describe "no end user" (oauthError AccessDenied))
+        Just who -> do
+          outcome <-
+            authorize
+              (environmentClients environment)
+              (environmentCodes environment)
+              (environmentLifetimes environment)
+              who
+              request
+          case outcome of
+            Left (Direct e) -> refuse e
+            Left (ViaRedirect redirect state e) ->
+              redirected (appendQuery redirect (faultParams e state))
+            Right granted ->
+              redirected
+                ( appendQuery
+                    (grantedRedirect granted)
+                    ( ("code", reveal (grantedCode granted))
+                        : stateParam (grantedState granted)
+                    )
+                )
+
+tokenHandler
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Issued'
+tokenHandler environment header params = do
+  presented <- either refuse pure (credentialsOf header params)
+  authenticated <- authenticate (environmentClients environment) presented
+  client <- either refuse pure authenticated
+  case decodeTokenRequest params of
+    Failure faults -> refuse (toOAuthError faults)
+    Success (AuthorizationCodeGrant request) -> do
+      case exchangedClient request of
+        Just claimed
+          | claimed /= clientIdentifier client ->
+              refuse (malformed "the client does not match the credentials")
+        _ -> pure ()
+      outcome <-
+        exchange
+          (environmentCodes environment)
+          (environmentTokens environment)
+          (environmentLifetimes environment)
+          client
+          request
+      issued <- either refuse pure outcome
+      pure
+        ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
+        )
+
+tokenResponseOf :: Issued -> TokenResponse
+tokenResponseOf issued =
+  TokenResponse
+    { responseAccessToken = reveal (issuedAccessToken issued)
+    , responseTokenType = "Bearer"
+    , responseExpiresIn = case issuedExpiresIn issued of Seconds n -> n
+    , responseScope =
+        if Scope.isEmpty (issuedScope issued)
+          then Nothing
+          else Just (Scope.renderScopes (issuedScope issued))
+    }
+
+credentialsOf :: Maybe Text -> Params -> Either OAuthError Presented
+credentialsOf header params =
+  case (basicOf header, paramValue "client_secret" params) of
+    (Just _, Just _) -> Left (malformed "two authentication mechanisms")
+    (Just (Left e), Nothing) -> Left e
+    (Just (Right presented), Nothing) -> Right presented
+    (Nothing, Just secret) -> case paramValue "client_id" params of
+      Nothing -> Left (malformed "client_id is missing")
+      Just cid -> Right (PresentedPost (ClientId cid) (ClientSecret secret))
+    (Nothing, Nothing) -> case paramValue "client_id" params of
+      Nothing -> Left (rejectedClient "no client was identified")
+      Just cid -> Right (PresentedNone (ClientId cid))
+
+basicOf :: Maybe Text -> Maybe (Either OAuthError Presented)
+basicOf Nothing = Nothing
+basicOf (Just raw) = case T.splitAt 6 raw of
+  (prefix, encoded)
+    | T.toLower prefix == "basic " -> Just (decodePair encoded)
+  _ -> Just (Left (rejectedClient "unsupported authentication scheme"))
+ where
+  decodePair encoded = case decodeBase64 (T.strip encoded) of
+    Left _ -> Left (rejectedClient "credentials are not readable")
+    Right bytes -> case T.breakOn ":" (TE.decodeUtf8 bytes) of
+      (_, "") -> Left (rejectedClient "credentials are not a pair")
+      (name, value) ->
+        Right
+          ( PresentedBasic
+              (ClientId (formDecode name))
+              (ClientSecret (formDecode (T.drop 1 value)))
+          )
+
+formDecode :: Text -> Text
+formDecode = TE.decodeUtf8 . urlDecode True . BC.pack . T.unpack
+
+faultParams :: OAuthError -> Maybe StateValue -> [(Text, Text)]
+faultParams e state =
+  ("error", errorCodeText (errorCode e))
+    : maybe [] (\d -> [("error_description", d)]) (errorDescription e)
+      <> stateParam state
+
+stateParam :: Maybe StateValue -> [(Text, Text)]
+stateParam = maybe [] (\(StateValue s) -> [("state", s)])
+
+pairsOf :: Query -> [(Text, Text)]
+pairsOf = map (\(k, v) -> (TE.decodeUtf8 k, maybe "" TE.decodeUtf8 v))
+
+malformed :: Text -> OAuthError
+malformed detail = describe detail (oauthError InvalidRequest)
+
+rejectedClient :: Text -> OAuthError
+rejectedClient detail = describe detail (oauthError InvalidClient)
+
+redirected :: (Monad m) => Text -> m Redirected
+redirected location =
+  pure (addHeader location (addHeader "no-store" (addHeader "no-cache" "")))
+
+refuse :: (MonadError ServerError m) => OAuthError -> m a
+refuse e =
+  throwError
+    ServerError
+      { errHTTPCode = errorStatus (errorCode e)
+      , errReasonPhrase = T.unpack (errorCodeText (errorCode e))
+      , errBody = encode (errorResponseOf e)
+      , errHeaders =
+          [ ("Content-Type", "application/json;charset=UTF-8")
+          , ("Cache-Control", "no-store")
+          , ("Pragma", "no-cache")
+          ]
+            <> challenge
+      }
+ where
+  challenge =
+    [ ("WWW-Authenticate", "Basic realm=\"client\"")
+    | errorCode e == InvalidClient
+    ]

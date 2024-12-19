@@ -1,6 +1,7 @@
 module Hx.OAuth2.Core.Request
   ( Params
   , fromPairs
+  , paramValue
   , RequestError (..)
   , Decoded
   , ResponseType (..)
@@ -224,3 +225,8 @@ toOAuthError errs =
   first = NE.head errs
   detail = T.intercalate "; " (map render (NE.toList errs))
   render e = maybe "" (<> ": ") (requestErrorParam e) <> requestErrorDetail e
+
+paramValue :: Text -> Params -> Maybe Text
+paramValue name p = case values name p of
+  [v] -> Just v
+  _ -> Nothing
