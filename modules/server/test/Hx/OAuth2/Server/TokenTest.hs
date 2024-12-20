@@ -26,34 +26,37 @@ import Hx.OAuth2.Server.Token
 import Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
+  , newRefreshStore
   , newTokenStore
   )
-import Hx.OAuth2.Store.Ports (CodeStore, TokenStore, findToken)
+import Hx.OAuth2.Store.Ports (findToken)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
-type Flow a = CodeStore Fake -> TokenStore Fake -> Fake a
+type Flow a = Vault Fake -> Fake a
 
 flow :: (Granted -> Flow a) -> IO a
 flow rest = do
   clients <- newClientStore [confidential, publicClient]
   codes <- newCodeStore
   tokens <- newTokenStore
+  refresh <- newRefreshStore
+  let vault = Vault codes tokens refresh
   runFake (Instant 1000) $ do
     granted <-
       authorize clients codes defaultLifetimes "alice" $
         authorizationRequest (clientIdentifier confidential) "read"
     case granted of
       Left _ -> liftIO (assertFailure "the grant was refused")
-      Right g -> rest g codes tokens
+      Right g -> rest g vault
 
 exchangeWith
   :: Client
   -> (AuthorizationCodeRequest -> AuthorizationCodeRequest)
   -> IO (Either OAuthError Issued)
 exchangeWith client alter =
-  flow $ \granted codes tokens ->
-    exchange codes tokens defaultLifetimes client $
+  flow $ \granted vault ->
+    exchange vault defaultLifetimes client $
       alter (exchangeRequest (grantedCode granted))
 
 tests :: TestTree
@@ -84,23 +87,23 @@ keepsTheGrantedScope = testCase "the token carries the granted scope" $ do
 
 refusesASecondUse :: TestTree
 refusesASecondUse = testCase "a code is not exchanged twice" $ do
-  r <- flow $ \granted codes tokens -> do
+  r <- flow $ \granted vault -> do
     let request = exchangeRequest (grantedCode granted)
-    _ <- exchange codes tokens defaultLifetimes confidential request
-    exchange codes tokens defaultLifetimes confidential request
+    _ <- exchange vault defaultLifetimes confidential request
+    exchange vault defaultLifetimes confidential request
   fmap errorCode (asError r) @?= Just InvalidGrant
 
 revokesWhatAReplayIssued :: TestTree
 revokesWhatAReplayIssued = testCase "a replay revokes what the code issued" $ do
-  alive <- flow $ \granted codes tokens -> do
+  alive <- flow $ \granted vault -> do
     let request = exchangeRequest (grantedCode granted)
-    first <- exchange codes tokens defaultLifetimes confidential request
-    _ <- exchange codes tokens defaultLifetimes confidential request
+    first <- exchange vault defaultLifetimes confidential request
+    _ <- exchange vault defaultLifetimes confidential request
     case first of
       Left _ -> pure Nothing
       Right issued ->
         findToken
-          tokens
+          (vaultTokens vault)
           (fingerprintOf (reveal (issuedAccessToken issued)))
           (Instant 1000)
   fmap (const ()) alive @?= Nothing
@@ -133,16 +136,16 @@ refusesAnotherRedirect = testCase "another endpoint is refused" $ do
 
 refusesAnExpiredCode :: TestTree
 refusesAnExpiredCode = testCase "a code past its deadline is refused" $ do
-  r <- flow $ \granted codes tokens -> do
+  r <- flow $ \granted vault -> do
     setNow (Instant 5000)
-    exchange codes tokens defaultLifetimes confidential $
+    exchange vault defaultLifetimes confidential $
       exchangeRequest (grantedCode granted)
   fmap errorCode (asError r) @?= Just InvalidGrant
 
 refusesAnUnknownCode :: TestTree
 refusesAnUnknownCode = testCase "a code never issued is refused" $ do
-  r <- flow $ \_ codes tokens ->
-    exchange codes tokens defaultLifetimes confidential $
+  r <- flow $ \_ vault ->
+    exchange vault defaultLifetimes confidential $
       exchangeRequest (AuthorizationCode "never-issued")
   fmap errorCode (asError r) @?= Just InvalidGrant
 

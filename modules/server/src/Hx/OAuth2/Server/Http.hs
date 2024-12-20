@@ -4,16 +4,21 @@ module Hx.OAuth2.Server.Http
   , tokenResponseOf
   ) where
 
+import Control.Monad (unless)
 import Control.Monad.Error.Class (MonadError (..))
 import Data.Aeson (encode)
 import qualified Data.ByteString.Char8 as BC
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Client
+  ( Client (..)
+  , GrantType (..)
+  , allowsGrant
+  )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
-  ( ErrorCode (AccessDenied, InvalidClient, InvalidRequest)
+  ( ErrorCode (AccessDenied, InvalidClient, InvalidRequest, UnauthorizedClient)
   , OAuthError (..)
   , describe
   , errorCodeText
@@ -24,6 +29,7 @@ import Hx.OAuth2.Core.Redirect (appendQuery)
 import Hx.OAuth2.Core.Request
   ( AuthorizationCodeRequest (..)
   , Params
+  , RefreshRequest (..)
   , TokenRequest (..)
   , decodeAuthorizationRequest
   , decodeTokenRequest
@@ -50,15 +56,19 @@ import Hx.OAuth2.Server.Authorize
   , authorize
   )
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
-import Hx.OAuth2.Server.Token (Issued (..), exchange)
-import Hx.OAuth2.Store.Ports (ClientStore, CodeStore, TokenStore)
+import Hx.OAuth2.Server.Token
+  ( Issued (..)
+  , Vault (..)
+  , exchange
+  , renew
+  )
+import Hx.OAuth2.Store.Ports (ClientStore)
 import Network.HTTP.Types (Query, urlDecode)
 import Servant (ServerError (..), ServerT, addHeader, (:<|>) (..))
 
 data Environment m = Environment
   { environmentClients :: ClientStore m
-  , environmentCodes :: CodeStore m
-  , environmentTokens :: TokenStore m
+  , environmentVault :: Vault m
   , environmentLifetimes :: Lifetimes
   , environmentSubject :: m (Maybe Subject)
   }
@@ -82,7 +92,7 @@ authorizeHandler environment query =
           outcome <-
             authorize
               (environmentClients environment)
-              (environmentCodes environment)
+              (vaultCodes (environmentVault environment))
               (environmentLifetimes environment)
               who
               request
@@ -107,23 +117,36 @@ tokenHandler environment header params = do
   client <- either refuse pure authenticated
   case decodeTokenRequest params of
     Failure faults -> refuse (toOAuthError faults)
-    Success (AuthorizationCodeGrant request) -> do
-      case exchangedClient request of
+    Success grant -> do
+      case claimedClient grant of
         Just claimed
           | claimed /= clientIdentifier client ->
               refuse (malformed "the client does not match the credentials")
         _ -> pure ()
-      outcome <-
-        exchange
-          (environmentCodes environment)
-          (environmentTokens environment)
-          (environmentLifetimes environment)
-          client
-          request
+      unless (allowsGrant (grantOf grant) client) $
+        refuse
+          (describe "grant not registered" (oauthError UnauthorizedClient))
+      outcome <- case grant of
+        AuthorizationCodeGrant request ->
+          exchange vault lifetimes client request
+        RefreshGrant request -> renew vault lifetimes client request
       issued <- either refuse pure outcome
       pure
         ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
         )
+ where
+  vault = environmentVault environment
+  lifetimes = environmentLifetimes environment
+
+claimedClient :: TokenRequest -> Maybe ClientId
+claimedClient = \case
+  AuthorizationCodeGrant request -> exchangedClient request
+  RefreshGrant request -> renewedClient request
+
+grantOf :: TokenRequest -> GrantType
+grantOf = \case
+  AuthorizationCodeGrant _ -> AuthorizationCodeGrantType
+  RefreshGrant _ -> RefreshTokenGrantType
 
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =
@@ -131,6 +154,7 @@ tokenResponseOf issued =
     { responseAccessToken = reveal (issuedAccessToken issued)
     , responseTokenType = "Bearer"
     , responseExpiresIn = case issuedExpiresIn issued of Seconds n -> n
+    , responseRefreshToken = fmap reveal (issuedRefreshToken issued)
     , responseScope =
         if Scope.isEmpty (issuedScope issued)
           then Nothing

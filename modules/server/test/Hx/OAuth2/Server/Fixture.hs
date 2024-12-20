@@ -1,5 +1,6 @@
 module Hx.OAuth2.Server.Fixture
   ( confidential
+  , codeOnly
   , publicClient
   , secret
   , verifier
@@ -54,9 +55,16 @@ confidential =
     { clientIdentifier = ClientId "web"
     , clientSecretHash = Just (hashSecret secret)
     , clientRedirects = [redirectOf "https://client.example/cb"]
-    , clientGrants = [AuthorizationCodeGrantType]
+    , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
+    }
+
+codeOnly :: Client
+codeOnly =
+  confidential
+    { clientIdentifier = ClientId "once"
+    , clientGrants = [AuthorizationCodeGrantType]
     }
 
 publicClient :: Client

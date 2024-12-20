@@ -71,6 +71,7 @@ tests =
         , missesDeleted
         , keepsOthersOnDelete
         ]
+    , refreshTests
     ]
 
 findsRegistered :: TestTree
@@ -160,3 +161,72 @@ remembersIssued = testCase "a replay names what the code issued" $ do
   recordIssued store (fingerprint "a") (fingerprint "token")
   again <- consumeCode store (fingerprint "a") (Instant 50)
   again @?= CodeReplayed [fingerprint "token"]
+
+storedRefresh :: Instant -> StoredRefresh
+storedRefresh expiry =
+  StoredRefresh
+    { refreshClient = ClientId "web"
+    , refreshSubject = "alice"
+    , refreshScope = Scope.fromList ["read"]
+    , refreshResources = []
+    , refreshFamily = "line"
+    , refreshExpiry = expiry
+    }
+
+refreshTests :: TestTree
+refreshTests =
+  testGroup
+    "refresh"
+    [ findsLiveRefresh
+    , missesExpiredRefresh
+    , consumesRefreshOnce
+    , namesTheLineageOnReuse
+    , revokesTheLineage
+    , forgetsTheLineageAfterRevocation
+    ]
+
+findsLiveRefresh :: TestTree
+findsLiveRefresh = testCase "a live token is found" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  found <- findRefresh store (fingerprint "r") (Instant 50)
+  found @?= Just (storedRefresh (Instant 100))
+
+missesExpiredRefresh :: TestTree
+missesExpiredRefresh = testCase "a token past its deadline is not found" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  found <- findRefresh store (fingerprint "r") (Instant 101)
+  found @?= Nothing
+
+consumesRefreshOnce :: TestTree
+consumesRefreshOnce = testCase "a token is answered once" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  taken <- consumeRefresh store (fingerprint "r") (Instant 50)
+  taken @?= RefreshFresh (storedRefresh (Instant 100))
+
+namesTheLineageOnReuse :: TestTree
+namesTheLineageOnReuse = testCase "a reuse names the lineage" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  _ <- consumeRefresh store (fingerprint "r") (Instant 50)
+  again <- consumeRefresh store (fingerprint "r") (Instant 50)
+  again @?= RefreshReplayed "line"
+
+revokesTheLineage :: TestTree
+revokesTheLineage = testCase "revoking a lineage names its tokens" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  attachAccess store "line" (fingerprint "a")
+  revoked <- revokeFamily store "line"
+  revoked @?= [fingerprint "a"]
+
+forgetsTheLineageAfterRevocation :: TestTree
+forgetsTheLineageAfterRevocation = testCase "a revoked lineage is gone" $ do
+  store <- newRefreshStore
+  saveRefresh store (fingerprint "r") (storedRefresh (Instant 100))
+  _ <- revokeFamily store "line"
+  found <- findRefresh store (fingerprint "r") (Instant 50)
+  taken <- consumeRefresh store (fingerprint "r") (Instant 50)
+  (found, taken) @?= (Nothing, RefreshUnknown)

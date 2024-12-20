@@ -2,6 +2,7 @@ module Main (main) where
 
 import qualified Hx.OAuth2.Server.AuthorizeTest as AuthorizeTest
 import qualified Hx.OAuth2.Server.ClientAuthTest as ClientAuthTest
+import qualified Hx.OAuth2.Server.RenewTest as RenewTest
 import qualified Hx.OAuth2.Server.TokenTest as TokenTest
 import Test.Tasty (defaultMain, testGroup)
 
@@ -13,5 +14,6 @@ main =
         [ ClientAuthTest.tests
         , AuthorizeTest.tests
         , TokenTest.tests
+        , RenewTest.tests
         ]
     )

@@ -2,6 +2,7 @@ module Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
   , newTokenStore
+  , newRefreshStore
   ) where
 
 import Control.Concurrent.STM
@@ -18,12 +19,15 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Hx.OAuth2.Core.Client (Client, clientIdentifier)
 import Hx.OAuth2.Core.Time (Instant, hasExpired)
-import Hx.OAuth2.Core.Types (ClientId, Fingerprint)
+import Hx.OAuth2.Core.Types (ClientId, FamilyId, Fingerprint)
 import Hx.OAuth2.Store.Ports
   ( ClientStore (..)
   , CodeOutcome (..)
   , CodeStore (..)
+  , RefreshOutcome (..)
+  , RefreshStore (..)
   , StoredCode (..)
+  , StoredRefresh (..)
   , StoredToken (..)
   , TokenStore (..)
   )
@@ -92,3 +96,65 @@ newTokenStore = do
             writeTVar tokens (Map.delete fp held)
             pure Nothing
         | otherwise -> pure (Just t)
+
+newRefreshStore :: (MonadIO m) => IO (RefreshStore m)
+newRefreshStore = do
+  live <- newTVarIO Map.empty
+  spent <- newTVarIO Map.empty
+  issued <- newTVarIO Map.empty
+  lineage <- newTVarIO Map.empty
+  pure
+    RefreshStore
+      { saveRefresh = \fp r ->
+          liftIO . atomically $ do
+            modifyTVar' live (Map.insert fp r)
+            modifyTVar'
+              lineage
+              (Map.insertWith (<>) (refreshFamily r) [fp])
+      , findRefresh = \fp t -> liftIO (atomically (read' live fp t))
+      , consumeRefresh = \fp t ->
+          liftIO (atomically (take' live spent fp t))
+      , attachAccess = \family token ->
+          liftIO . atomically $
+            modifyTVar' issued (Map.insertWith (<>) family [token])
+      , revokeFamily = \family ->
+          liftIO . atomically $ do
+            members <- Map.findWithDefault [] family <$> readTVar lineage
+            modifyTVar' live (\m -> foldr Map.delete m members)
+            modifyTVar' spent (\m -> foldr Map.delete m members)
+            modifyTVar' lineage (Map.delete family)
+            tokens <- Map.findWithDefault [] family <$> readTVar issued
+            modifyTVar' issued (Map.delete family)
+            pure tokens
+      }
+ where
+  read'
+    :: TVar (Map Fingerprint StoredRefresh)
+    -> Fingerprint
+    -> Instant
+    -> STM (Maybe StoredRefresh)
+  read' live fp current = do
+    held <- readTVar live
+    pure $ case Map.lookup fp held of
+      Just r | not (hasExpired (refreshExpiry r) current) -> Just r
+      _ -> Nothing
+
+  take'
+    :: TVar (Map Fingerprint StoredRefresh)
+    -> TVar (Map Fingerprint FamilyId)
+    -> Fingerprint
+    -> Instant
+    -> STM RefreshOutcome
+  take' live spent fp current = do
+    held <- readTVar live
+    case Map.lookup fp held of
+      Just r -> do
+        writeTVar live (Map.delete fp held)
+        modifyTVar' spent (Map.insert fp (refreshFamily r))
+        pure $
+          if hasExpired (refreshExpiry r) current
+            then RefreshExpired
+            else RefreshFresh r
+      Nothing -> do
+        taken <- readTVar spent
+        pure (maybe RefreshUnknown RefreshReplayed (Map.lookup fp taken))

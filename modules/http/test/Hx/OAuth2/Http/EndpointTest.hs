@@ -19,10 +19,12 @@ import Hx.OAuth2.Http.Wire (ErrorResponse (..), TokenResponse (..))
 import Hx.OAuth2.Jose.Base64 (encodeBase64)
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Server.Runtime (App, application)
 import Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
+  , newRefreshStore
   , newTokenStore
   )
 import Network.HTTP.Client
@@ -64,11 +66,11 @@ environment = do
   clients <- newClientStore [registered]
   codes <- newCodeStore
   tokens <- newTokenStore
+  refresh <- newRefreshStore
   pure
     Environment
       { environmentClients = clients
-      , environmentCodes = codes
-      , environmentTokens = tokens
+      , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
       , environmentSubject = pure (Just "alice")
       }

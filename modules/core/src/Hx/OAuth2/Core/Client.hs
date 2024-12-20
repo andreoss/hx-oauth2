@@ -17,11 +17,15 @@ import Hx.OAuth2.Core.Redirect (ValidRedirect)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Types (ClientId)
 
-data GrantType = AuthorizationCodeGrantType
+data GrantType
+  = AuthorizationCodeGrantType
+  | RefreshTokenGrantType
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 grantTypeText :: GrantType -> Text
-grantTypeText AuthorizationCodeGrantType = "authorization_code"
+grantTypeText = \case
+  AuthorizationCodeGrantType -> "authorization_code"
+  RefreshTokenGrantType -> "refresh_token"
 
 grantTypeFromText :: Text -> Maybe GrantType
 grantTypeFromText t =

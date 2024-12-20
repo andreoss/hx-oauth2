@@ -8,6 +8,7 @@ module Hx.OAuth2.Core.Request
   , ChallengeMethod (..)
   , AuthorizationRequest (..)
   , AuthorizationCodeRequest (..)
+  , RefreshRequest (..)
   , TokenRequest (..)
   , decodeAuthorizationRequest
   , decodeTokenRequest
@@ -35,6 +36,7 @@ import Hx.OAuth2.Core.Types
   , CodeChallenge (..)
   , CodeVerifier (..)
   , RedirectUri (..)
+  , RefreshToken (..)
   , ResourceIndicator (..)
   , StateValue (..)
   )
@@ -79,7 +81,17 @@ data AuthorizationCodeRequest = AuthorizationCodeRequest
   }
   deriving stock (Show)
 
-newtype TokenRequest = AuthorizationCodeGrant AuthorizationCodeRequest
+data RefreshRequest = RefreshRequest
+  { renewedToken :: RefreshToken
+  , renewedScope :: Maybe Scopes
+  , renewedClient :: Maybe ClientId
+  , renewedResources :: [ResourceIndicator]
+  }
+  deriving stock (Show)
+
+data TokenRequest
+  = AuthorizationCodeGrant AuthorizationCodeRequest
+  | RefreshGrant RefreshRequest
   deriving stock (Show)
 
 fromPairs :: [(Text, Text)] -> Params
@@ -108,6 +120,8 @@ tokenParams =
   , "client_assertion"
   , "client_assertion_type"
   , "resource"
+  , "refresh_token"
+  , "scope"
   ]
 
 invalid :: Text -> Text -> Decoded a
@@ -191,6 +205,7 @@ decodeTokenRequest p =
     *> ( required "grant_type" p `andThen` \case
           "authorization_code" ->
             AuthorizationCodeGrant <$> authorizationCode
+          "refresh_token" -> RefreshGrant <$> renewal
           other ->
             refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
        )
@@ -202,6 +217,18 @@ decodeTokenRequest p =
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
       <*> pure (map ResourceIndicator (values "resource" p))
+  renewal =
+    RefreshRequest
+      <$> (RefreshToken <$> required "refresh_token" p)
+      <*> renewedScopes
+      <*> (fmap ClientId <$> single "client_id" p)
+      <*> pure (map ResourceIndicator (values "resource" p))
+  renewedScopes =
+    single "scope" p `andThen` \case
+      Nothing -> pure Nothing
+      Just raw -> case parseScopes raw of
+        Left _ -> refuse InvalidScope "scope" "not a scope string"
+        Right s -> pure (Just s)
   verifier =
     required "code_verifier" p `andThen` \raw ->
       if isChallenge raw

@@ -24,6 +24,7 @@ data TokenResponse = TokenResponse
   { responseAccessToken :: Text
   , responseTokenType :: Text
   , responseExpiresIn :: Int
+  , responseRefreshToken :: Maybe Text
   , responseScope :: Maybe Text
   }
   deriving stock (Eq, Show)
@@ -35,6 +36,7 @@ instance ToJSON TokenResponse where
       , "token_type" .= responseTokenType r
       , "expires_in" .= responseExpiresIn r
       ]
+        <> optional' "refresh_token" (responseRefreshToken r)
         <> optional' "scope" (responseScope r)
 
 instance FromJSON TokenResponse where
@@ -43,6 +45,7 @@ instance FromJSON TokenResponse where
       <$> o .: "access_token"
       <*> o .: "token_type"
       <*> o .: "expires_in"
+      <*> o .:? "refresh_token"
       <*> o .:? "scope"
 
 data ErrorResponse = ErrorResponse

@@ -13,10 +13,12 @@ import Hx.OAuth2.Core.Time (defaultLifetimes)
 import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Server.Runtime (App, application)
 import Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
+  , newRefreshStore
   , newTokenStore
   )
 import Network.Wai.Handler.Warp (run)
@@ -37,11 +39,11 @@ seeded identifier credential endpoint = do
   clients <- newClientStore [client]
   codes <- newCodeStore
   tokens <- newTokenStore
+  refresh <- newRefreshStore
   pure
     Environment
       { environmentClients = clients
-      , environmentCodes = codes
-      , environmentTokens = tokens
+      , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
       , environmentSubject = pure (Just "alice")
       }

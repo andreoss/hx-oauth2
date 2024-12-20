@@ -12,6 +12,7 @@ module Hx.OAuth2.Core.Types
   , KeyId (..)
   , UserCode (..)
   , Fingerprint (..)
+  , FamilyId (..)
   , Sensitive (..)
   , ClientSecret (..)
   , AuthorizationCode (..)
@@ -71,6 +72,10 @@ newtype KeyId = KeyId Text
   deriving newtype (Eq, Ord, IsString)
 
 newtype UserCode = UserCode Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, IsString)
+
+newtype FamilyId = FamilyId Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, IsString)
 

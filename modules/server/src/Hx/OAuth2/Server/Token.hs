@@ -1,10 +1,16 @@
 module Hx.OAuth2.Server.Token
-  ( Issued (..)
+  ( Vault (..)
+  , Issued (..)
   , exchange
+  , renew
   ) where
 
 import Control.Monad (forM_)
-import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Client
+  ( Client (..)
+  , GrantType (..)
+  , allowsGrant
+  )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
   ( ErrorCode (..)
@@ -12,30 +18,50 @@ import Hx.OAuth2.Core.Error
   , describe
   , oauthError
   )
-import Hx.OAuth2.Core.Request (AuthorizationCodeRequest (..))
+import Hx.OAuth2.Core.Request
+  ( AuthorizationCodeRequest (..)
+  , RefreshRequest (..)
+  )
 import Hx.OAuth2.Core.Scope (Scopes)
+import qualified Hx.OAuth2.Core.Scope as Scope
 import Hx.OAuth2.Core.Time
-  ( Lifetimes (..)
+  ( Instant
+  , Lifetimes (..)
   , MonadClock (..)
   , Seconds
   , expiresAt
   )
 import Hx.OAuth2.Core.Types
   ( AccessToken (..)
+  , ClientId
+  , FamilyId (..)
+  , RefreshToken (..)
+  , ResourceIndicator
   , Sensitive (..)
+  , Subject
   )
 import Hx.OAuth2.Jose.Digest (challengeOf)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
 import Hx.OAuth2.Store.Ports
   ( CodeOutcome (..)
   , CodeStore (..)
+  , RefreshOutcome (..)
+  , RefreshStore (..)
   , StoredCode (..)
+  , StoredRefresh (..)
   , StoredToken (..)
   , TokenStore (..)
   )
 
+data Vault m = Vault
+  { vaultCodes :: CodeStore m
+  , vaultTokens :: TokenStore m
+  , vaultRefresh :: RefreshStore m
+  }
+
 data Issued = Issued
   { issuedAccessToken :: AccessToken
+  , issuedRefreshToken :: Maybe RefreshToken
   , issuedExpiresIn :: Seconds
   , issuedScope :: Scopes
   }
@@ -46,20 +72,19 @@ refused = describe "the grant is not usable" (oauthError InvalidGrant)
 
 exchange
   :: (MonadClock m, MonadEntropy m)
-  => CodeStore m
-  -> TokenStore m
+  => Vault m
   -> Lifetimes
   -> Client
   -> AuthorizationCodeRequest
   -> m (Either OAuthError Issued)
-exchange codes tokens lifetimes client request = do
+exchange vault lifetimes client request = do
   current <- now
-  outcome <- consumeCode codes fingerprint current
+  outcome <- consumeCode (vaultCodes vault) fingerprint current
   case outcome of
     CodeUnknown -> pure (Left refused)
     CodeExpired -> pure (Left refused)
     CodeReplayed issued -> do
-      forM_ issued (deleteToken tokens)
+      forM_ issued (deleteToken (vaultTokens vault))
       pure (Left refused)
     CodeFresh code
       | codeClient code /= clientIdentifier client -> pure (Left refused)
@@ -68,28 +93,118 @@ exchange codes tokens lifetimes client request = do
           pure (Left refused)
       | not (null (exchangedResources request))
       , exchangedResources request /= codeResources code ->
-          pure (Left (describe "resource is not bound" (oauthError InvalidTarget)))
-      | otherwise -> Right <$> issue current code
+          pure (Left unbound)
+      | otherwise -> do
+          family <- FamilyId <$> freshSecret
+          issued <-
+            issue
+              vault
+              lifetimes
+              client
+              current
+              family
+              (codeClient code)
+              (codeSubject code)
+              (codeScope code)
+              (codeResources code)
+          recordIssued
+            (vaultCodes vault)
+            fingerprint
+            (fingerprintOf (reveal (issuedAccessToken issued)))
+          pure (Right issued)
  where
   fingerprint = fingerprintOf (reveal (exchangedCode request))
 
-  issue current code = do
-    secret <- freshSecret
-    let digest = fingerprintOf secret
-    saveToken
-      tokens
-      digest
-      StoredToken
-        { tokenClient = codeClient code
-        , tokenSubject = Just (codeSubject code)
-        , tokenScope = codeScope code
-        , tokenResources = codeResources code
-        , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
-        }
-    recordIssued codes fingerprint digest
-    pure
-      Issued
-        { issuedAccessToken = AccessToken secret
-        , issuedExpiresIn = accessTokenTtl lifetimes
-        , issuedScope = codeScope code
-        }
+renew
+  :: (MonadClock m, MonadEntropy m)
+  => Vault m
+  -> Lifetimes
+  -> Client
+  -> RefreshRequest
+  -> m (Either OAuthError Issued)
+renew vault lifetimes client request = do
+  current <- now
+  outcome <- consumeRefresh (vaultRefresh vault) fingerprint current
+  case outcome of
+    RefreshUnknown -> pure (Left refused)
+    RefreshExpired -> pure (Left refused)
+    RefreshReplayed family -> revoke family
+    RefreshFresh held
+      | refreshClient held /= clientIdentifier client ->
+          revoke (refreshFamily held)
+      | not (asked `Scope.isSubsetOf` refreshScope held) ->
+          pure (Left (describe "scope exceeds the grant" (oauthError InvalidScope)))
+      | otherwise ->
+          Right
+            <$> issue
+              vault
+              lifetimes
+              client
+              current
+              (refreshFamily held)
+              (refreshClient held)
+              (refreshSubject held)
+              asked
+              (refreshResources held)
+     where
+      asked = maybe (refreshScope held) id (renewedScope request)
+ where
+  fingerprint = fingerprintOf (reveal (renewedToken request))
+  revoke family = do
+    tokens <- revokeFamily (vaultRefresh vault) family
+    forM_ tokens (deleteToken (vaultTokens vault))
+    pure (Left refused)
+
+issue
+  :: (MonadEntropy m)
+  => Vault m
+  -> Lifetimes
+  -> Client
+  -> Instant
+  -> FamilyId
+  -> ClientId
+  -> Subject
+  -> Scopes
+  -> [ResourceIndicator]
+  -> m Issued
+issue vault lifetimes client current family owner subject scope resources = do
+  secret <- freshSecret
+  let digest = fingerprintOf secret
+  saveToken
+    (vaultTokens vault)
+    digest
+    StoredToken
+      { tokenClient = owner
+      , tokenSubject = Just subject
+      , tokenScope = scope
+      , tokenResources = resources
+      , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
+      }
+  attachAccess (vaultRefresh vault) family digest
+  successor <-
+    if allowsGrant RefreshTokenGrantType client
+      then do
+        renewal <- freshSecret
+        saveRefresh
+          (vaultRefresh vault)
+          (fingerprintOf renewal)
+          StoredRefresh
+            { refreshClient = owner
+            , refreshSubject = subject
+            , refreshScope = scope
+            , refreshResources = resources
+            , refreshFamily = family
+            , refreshExpiry = expiresAt current (refreshTokenTtl lifetimes)
+            }
+        pure (Just (RefreshToken renewal))
+      else pure Nothing
+  pure
+    Issued
+      { issuedAccessToken = AccessToken secret
+      , issuedRefreshToken = successor
+      , issuedExpiresIn = accessTokenTtl lifetimes
+      , issuedScope = scope
+      }
+
+unbound :: OAuthError
+unbound = describe "resource is not bound" (oauthError InvalidTarget)
