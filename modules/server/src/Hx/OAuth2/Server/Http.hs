@@ -15,6 +15,8 @@ import Hx.OAuth2.Core.Client
   ( Client (..)
   , GrantType (..)
   , allowsGrant
+  , authMethodText
+  , grantTypeText
   )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
@@ -31,24 +33,45 @@ import Hx.OAuth2.Core.Request
   , Params
   , RefreshRequest (..)
   , TokenRequest (..)
+  , TokenRequest (..)
   , decodeAuthorizationRequest
+  , decodeTokenPresentation
   , decodeTokenRequest
   , fromPairs
   , paramValue
   , toOAuthError
   )
 import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time (Lifetimes, MonadClock, Seconds (..))
+import Hx.OAuth2.Core.Time
+  ( Instant (..)
+  , Lifetimes
+  , MonadClock
+  , Seconds (..)
+  )
 import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
+  , Issuer (..)
+  , ResourceIndicator (..)
   , Sensitive (..)
   , StateValue (..)
-  , Subject
+  , Subject (..)
   )
 import Hx.OAuth2.Core.Validation (Validation (..))
-import Hx.OAuth2.Http.Api (Api, Issued', Redirected)
-import Hx.OAuth2.Http.Wire (TokenResponse (..), errorResponseOf)
+import Hx.OAuth2.Http.Api
+  ( Api
+  , Described
+  , Inspected
+  , Issued'
+  , Redirected
+  , Withdrawn
+  )
+import Hx.OAuth2.Http.Wire
+  ( IntrospectionResponse (..)
+  , Metadata (..)
+  , TokenResponse (..)
+  , errorResponseOf
+  )
 import Hx.OAuth2.Jose.Base64 (decodeBase64)
 import Hx.OAuth2.Server.Authorize
   ( Granted (..)
@@ -56,6 +79,11 @@ import Hx.OAuth2.Server.Authorize
   , authorize
   )
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
+import Hx.OAuth2.Server.Inspect
+  ( Inspection (..)
+  , introspect
+  , revoke
+  )
 import Hx.OAuth2.Server.Token
   ( Issued (..)
   , Vault (..)
@@ -64,13 +92,20 @@ import Hx.OAuth2.Server.Token
   )
 import Hx.OAuth2.Store.Ports (ClientStore)
 import Network.HTTP.Types (Query, urlDecode)
-import Servant (ServerError (..), ServerT, addHeader, (:<|>) (..))
+import Servant
+  ( NoContent (..)
+  , ServerError (..)
+  , ServerT
+  , addHeader
+  , (:<|>) (..)
+  )
 
 data Environment m = Environment
   { environmentClients :: ClientStore m
   , environmentVault :: Vault m
   , environmentLifetimes :: Lifetimes
   , environmentSubject :: m (Maybe Subject)
+  , environmentIssuer :: Issuer
   }
 
 type Serving m =
@@ -78,7 +113,11 @@ type Serving m =
 
 handlers :: (Serving m) => Environment m -> ServerT Api m
 handlers environment =
-  authorizeHandler environment :<|> tokenHandler environment
+  authorizeHandler environment
+    :<|> tokenHandler environment
+    :<|> introspectHandler environment
+    :<|> revokeHandler environment
+    :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
 authorizeHandler environment query =
@@ -112,9 +151,7 @@ authorizeHandler environment query =
 tokenHandler
   :: (Serving m) => Environment m -> Maybe Text -> Params -> m Issued'
 tokenHandler environment header params = do
-  presented <- either refuse pure (credentialsOf header params)
-  authenticated <- authenticate (environmentClients environment) presented
-  client <- either refuse pure authenticated
+  client <- authenticated environment header params
   case decodeTokenRequest params of
     Failure faults -> refuse (toOAuthError faults)
     Success grant -> do
@@ -236,3 +273,73 @@ refuse e =
     [ ("WWW-Authenticate", "Basic realm=\"client\"")
     | errorCode e == InvalidClient
     ]
+
+introspectHandler
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Inspected
+introspectHandler environment header params = do
+  client <- authenticated environment header params
+  case decodeTokenPresentation params of
+    Failure faults -> refuse (toOAuthError faults)
+    Success presentation -> do
+      seen <- introspect (environmentVault environment) client presentation
+      pure
+        ( addHeader
+            "no-store"
+            (addHeader "no-cache" (inspectionOf (environmentIssuer environment) seen))
+        )
+
+revokeHandler
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Withdrawn
+revokeHandler environment header params = do
+  client <- authenticated environment header params
+  case decodeTokenPresentation params of
+    Failure faults -> refuse (toOAuthError faults)
+    Success presentation -> do
+      outcome <- revoke (environmentVault environment) client presentation
+      _ <- either refuse pure outcome
+      pure (addHeader "no-store" NoContent)
+
+metadataHandler :: (Serving m) => Environment m -> m Described
+metadataHandler environment =
+  pure (addHeader "public, max-age=3600" (describedBy issuer))
+ where
+  issuer = environmentIssuer environment
+
+authenticated
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Client
+authenticated environment header params = do
+  presented <- either refuse pure (credentialsOf header params)
+  outcome <- authenticate (environmentClients environment) presented
+  either refuse pure outcome
+
+inspectionOf :: Issuer -> Inspection -> IntrospectionResponse
+inspectionOf (Issuer name) seen =
+  IntrospectionResponse
+    { introspectedActive = inspectedActive seen
+    , introspectedScope = fmap Scope.renderScopes (inspectedScope seen)
+    , introspectedClient = fmap (\(ClientId c) -> c) (inspectedClient seen)
+    , introspectedSubject = fmap (\(Subject s) -> s) (inspectedSubject seen)
+    , introspectedExpiry = fmap secondsOf (inspectedExpiry seen)
+    , introspectedTokenType = inspectedKind seen
+    , introspectedIssuer =
+        if inspectedActive seen then Just name else Nothing
+    , introspectedAudience =
+        [r | ResourceIndicator r <- inspectedResources seen]
+    }
+ where
+  secondsOf (Instant t) = truncate t
+
+describedBy :: Issuer -> Metadata
+describedBy (Issuer name) =
+  Metadata
+    { metadataIssuer = name
+    , metadataAuthorizationEndpoint = name <> "/authorize"
+    , metadataTokenEndpoint = name <> "/token"
+    , metadataIntrospectionEndpoint = name <> "/introspect"
+    , metadataRevocationEndpoint = name <> "/revoke"
+    , metadataResponseTypes = ["code"]
+    , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
+    , metadataAuthMethods = map authMethodText [minBound .. maxBound]
+    , metadataChallengeMethods = ["S256"]
+    , metadataScopes = []
+    }

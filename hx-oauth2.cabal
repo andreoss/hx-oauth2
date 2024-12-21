@@ -111,6 +111,7 @@ library server
     Hx.OAuth2.Server.Authorize
     Hx.OAuth2.Server.ClientAuth
     Hx.OAuth2.Server.Http
+    Hx.OAuth2.Server.Inspect
     Hx.OAuth2.Server.Issue
     Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
@@ -193,6 +194,7 @@ test-suite server-test
     Hx.OAuth2.Server.ClientAuthTest
     Hx.OAuth2.Server.Fake
     Hx.OAuth2.Server.Fixture
+    Hx.OAuth2.Server.InspectTest
     Hx.OAuth2.Server.RenewTest
     Hx.OAuth2.Server.TokenTest
 

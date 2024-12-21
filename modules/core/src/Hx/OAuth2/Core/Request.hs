@@ -10,8 +10,12 @@ module Hx.OAuth2.Core.Request
   , AuthorizationCodeRequest (..)
   , RefreshRequest (..)
   , TokenRequest (..)
+  , TokenHint (..)
+  , TokenPresentation (..)
   , decodeAuthorizationRequest
   , decodeTokenRequest
+  , decodeTokenPresentation
+  , presentationParams
   , toOAuthError
   , authorizationParams
   , tokenParams
@@ -257,3 +261,40 @@ paramValue :: Text -> Params -> Maybe Text
 paramValue name p = case values name p of
   [v] -> Just v
   _ -> Nothing
+
+data TokenHint
+  = AccessTokenHint
+  | RefreshTokenHint
+  deriving stock (Eq, Show)
+
+data TokenPresentation = TokenPresentation
+  { presentedToken :: Text
+  , presentedHint :: Maybe TokenHint
+  }
+  deriving stock (Eq, Show)
+
+presentationParams :: [Text]
+presentationParams =
+  [ "token"
+  , "token_type_hint"
+  , "client_id"
+  , "client_secret"
+  , "client_assertion"
+  , "client_assertion_type"
+  ]
+
+decodeTokenPresentation :: Params -> Decoded TokenPresentation
+decodeTokenPresentation p =
+  known presentationParams p
+    *> (TokenPresentation <$> required "token" p <*> hint)
+ where
+  hint =
+    single "token_type_hint" p `andThen` \case
+      Nothing -> pure Nothing
+      Just "access_token" -> pure (Just AccessTokenHint)
+      Just "refresh_token" -> pure (Just RefreshTokenHint)
+      Just other ->
+        refuse
+          UnsupportedTokenType
+          "token_type_hint"
+          ("unsupported: " <> other)

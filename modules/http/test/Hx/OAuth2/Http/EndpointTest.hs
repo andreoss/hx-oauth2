@@ -14,8 +14,17 @@ import Hx.OAuth2.Core.Client
 import Hx.OAuth2.Core.Redirect (parseRedirect)
 import qualified Hx.OAuth2.Core.Scope as Scope
 import Hx.OAuth2.Core.Time (defaultLifetimes)
-import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
-import Hx.OAuth2.Http.Wire (ErrorResponse (..), TokenResponse (..))
+import Hx.OAuth2.Core.Types
+  ( ClientId (..)
+  , ClientSecret (..)
+  , Issuer (..)
+  )
+import Hx.OAuth2.Http.Wire
+  ( ErrorResponse (..)
+  , IntrospectionResponse (..)
+  , Metadata (..)
+  , TokenResponse (..)
+  )
 import Hx.OAuth2.Jose.Base64 (encodeBase64)
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Http (Environment (..))
@@ -54,12 +63,15 @@ registered =
     { clientIdentifier = ClientId "web"
     , clientSecretHash = Just (hashSecret (ClientSecret "s3cret"))
     , clientRedirects = either (const []) pure endpoint
-    , clientGrants = [AuthorizationCodeGrantType]
+    , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
     }
  where
   endpoint = parseRedirect "https://client.example/cb"
+
+issuer :: Issuer
+issuer = Issuer "http://127.0.0.1"
 
 environment :: IO (Environment App)
 environment = do
@@ -73,6 +85,7 @@ environment = do
       , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
       , environmentSubject = pure (Just "alice")
+      , environmentIssuer = issuer
       }
 
 withServer :: (Manager -> Port -> IO a) -> IO a
@@ -102,8 +115,11 @@ authorize manager port extra = do
       <> "&code_challenge_method=S256"
 
 token :: Manager -> Port -> Text -> [(Text, Text)] -> IO Answer
-token manager port secret fields = do
-  request <- parseRequest ("http://127.0.0.1:" <> show port <> "/token")
+token = flip post "/token"
+
+post :: Manager -> String -> Port -> Text -> [(Text, Text)] -> IO Answer
+post manager path port secret fields = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
   let carried =
         urlEncodedBody
           [(TE.encodeUtf8 k, TE.encodeUtf8 v) | (k, v) <- fields]
@@ -178,6 +194,9 @@ tests =
         , refusesAWrongVerifier
         , refusesAWrongSecret
         ]
+    , testGroup "renewal" [renewsTheGrant, refusesASpentRenewal]
+    , testGroup "lifecycle" [looksIntoItsOwnToken, withdrawsItsOwnToken]
+    , testGroup "metadata" [describesItself, describesOnlyWhatItServes]
     ]
 
 redirectsWithACode :: TestTree
@@ -258,3 +277,103 @@ refusesAWrongSecret = testCase "a wrong secret is refused" $
       , lookup "www-authenticate" (answerHeaders answer)
       )
       @?= (401, Just "invalid_client", Just "Basic realm=\"client\"")
+
+held :: Manager -> Port -> Text -> IO (Text, Text)
+held manager port code = do
+  answer <- token manager port "s3cret" (exchangeFields code)
+  case decode (answerBody answer) of
+    Nothing -> assertFailure "the token answer did not decode"
+    Just issued ->
+      pure
+        ( responseAccessToken issued
+        , maybe "" id (responseRefreshToken issued)
+        )
+
+renewsTheGrant :: TestTree
+renewsTheGrant = testCase "a renewal answers with a new token" $
+  grantThen $ \manager port code -> do
+    (access, renewal) <- held manager port code
+    answer <-
+      token
+        manager
+        port
+        "s3cret"
+        [("grant_type", "refresh_token"), ("refresh_token", renewal)]
+    let issued = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap ((/= access) . responseAccessToken) issued
+      , fmap ((/= renewal) . maybe "" id . responseRefreshToken) issued
+      )
+      @?= (200, Just True, Just True)
+
+refusesASpentRenewal :: TestTree
+refusesASpentRenewal = testCase "a spent renewal is refused" $
+  grantThen $ \manager port code -> do
+    (_, renewal) <- held manager port code
+    let fields =
+          [("grant_type", "refresh_token"), ("refresh_token", renewal)]
+    _ <- token manager port "s3cret" fields
+    answer <- token manager port "s3cret" fields
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_grant")
+
+looksIntoItsOwnToken :: TestTree
+looksIntoItsOwnToken = testCase "a client looks into its own token" $
+  grantThen $ \manager port code -> do
+    (access, _) <- held manager port code
+    answer <- post manager "/introspect" port "s3cret" [("token", access)]
+    let seen = decode (answerBody answer)
+    (answerStatus answer, fmap introspectedActive seen)
+      @?= (200, Just True)
+
+withdrawsItsOwnToken :: TestTree
+withdrawsItsOwnToken = testCase "a withdrawn token stops being active" $
+  grantThen $ \manager port code -> do
+    (access, _) <- held manager port code
+    withdrawal <- post manager "/revoke" port "s3cret" [("token", access)]
+    answer <- post manager "/introspect" port "s3cret" [("token", access)]
+    ( answerStatus withdrawal
+      , fmap introspectedActive (decode (answerBody answer))
+      )
+      @?= (200, Just False)
+
+describesItself :: TestTree
+describesItself = testCase "the server describes itself" $
+  withServer $ \manager port -> do
+    request <-
+      parseRequest
+        ( "http://127.0.0.1:"
+            <> show port
+            <> "/.well-known/oauth-authorization-server"
+        )
+    answer <- answerOf <$> httpLbs request manager
+    let document = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap metadataIssuer document
+      , fmap metadataChallengeMethods document
+      )
+      @?= (200, Just "http://127.0.0.1", Just ["S256"])
+
+describesOnlyWhatItServes :: TestTree
+describesOnlyWhatItServes = testCase "what is described is what is served" $
+  withServer $ \manager port -> do
+    request <-
+      parseRequest
+        ( "http://127.0.0.1:"
+            <> show port
+            <> "/.well-known/oauth-authorization-server"
+        )
+    answer <- answerOf <$> httpLbs request manager
+    case decode (answerBody answer) of
+      Nothing -> assertFailure "the document did not decode"
+      Just document ->
+        map (suffixOf (metadataIssuer document)) (endpointsOf document)
+          @?= ["/authorize", "/token", "/introspect", "/revoke"]
+ where
+  endpointsOf d =
+    [ metadataAuthorizationEndpoint d
+    , metadataTokenEndpoint d
+    , metadataIntrospectionEndpoint d
+    , metadataRevocationEndpoint d
+    ]
+  suffixOf issuer' = maybe "" id . T.stripPrefix issuer'

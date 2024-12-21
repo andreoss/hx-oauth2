@@ -35,6 +35,7 @@ data ErrorCode
   | InvalidAuthorizationDetails
   | InvalidRequestObject
   | RequestUriNotSupported
+  | UnsupportedTokenType
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 data OAuthError = OAuthError
@@ -76,6 +77,7 @@ errorCodeText = \case
   InvalidAuthorizationDetails -> "invalid_authorization_details"
   InvalidRequestObject -> "invalid_request_object"
   RequestUriNotSupported -> "request_uri_not_supported"
+  UnsupportedTokenType -> "unsupported_token_type"
 
 errorCodeFromText :: Text -> Maybe ErrorCode
 errorCodeFromText t = lookup t table

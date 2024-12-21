@@ -1,6 +1,8 @@
 module Hx.OAuth2.Http.Wire
   ( TokenResponse (..)
   , ErrorResponse (..)
+  , IntrospectionResponse (..)
+  , Metadata (..)
   , errorResponseOf
   ) where
 
@@ -83,3 +85,84 @@ errorResponseOf e =
     , responseErrorUri = errorUri e
     , responseState = fmap (\(StateValue s) -> s) (errorState e)
     }
+
+data IntrospectionResponse = IntrospectionResponse
+  { introspectedActive :: Bool
+  , introspectedScope :: Maybe Text
+  , introspectedClient :: Maybe Text
+  , introspectedSubject :: Maybe Text
+  , introspectedExpiry :: Maybe Int
+  , introspectedTokenType :: Maybe Text
+  , introspectedIssuer :: Maybe Text
+  , introspectedAudience :: [Text]
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON IntrospectionResponse where
+  toJSON r =
+    object $
+      ["active" .= introspectedActive r]
+        <> optional' "scope" (introspectedScope r)
+        <> optional' "client_id" (introspectedClient r)
+        <> optional' "sub" (introspectedSubject r)
+        <> optional' "exp" (introspectedExpiry r)
+        <> optional' "token_type" (introspectedTokenType r)
+        <> optional' "iss" (introspectedIssuer r)
+        <> [ "aud" .= introspectedAudience r
+           | not (null (introspectedAudience r))
+           ]
+
+instance FromJSON IntrospectionResponse where
+  parseJSON = withObject "IntrospectionResponse" $ \o ->
+    IntrospectionResponse
+      <$> o .: "active"
+      <*> o .:? "scope"
+      <*> o .:? "client_id"
+      <*> o .:? "sub"
+      <*> o .:? "exp"
+      <*> o .:? "token_type"
+      <*> o .:? "iss"
+      <*> (maybe [] id <$> o .:? "aud")
+
+data Metadata = Metadata
+  { metadataIssuer :: Text
+  , metadataAuthorizationEndpoint :: Text
+  , metadataTokenEndpoint :: Text
+  , metadataIntrospectionEndpoint :: Text
+  , metadataRevocationEndpoint :: Text
+  , metadataResponseTypes :: [Text]
+  , metadataGrantTypes :: [Text]
+  , metadataAuthMethods :: [Text]
+  , metadataChallengeMethods :: [Text]
+  , metadataScopes :: [Text]
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON Metadata where
+  toJSON m =
+    object
+      [ "issuer" .= metadataIssuer m
+      , "authorization_endpoint" .= metadataAuthorizationEndpoint m
+      , "token_endpoint" .= metadataTokenEndpoint m
+      , "introspection_endpoint" .= metadataIntrospectionEndpoint m
+      , "revocation_endpoint" .= metadataRevocationEndpoint m
+      , "response_types_supported" .= metadataResponseTypes m
+      , "grant_types_supported" .= metadataGrantTypes m
+      , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
+      , "code_challenge_methods_supported" .= metadataChallengeMethods m
+      , "scopes_supported" .= metadataScopes m
+      ]
+
+instance FromJSON Metadata where
+  parseJSON = withObject "Metadata" $ \o ->
+    Metadata
+      <$> o .: "issuer"
+      <*> o .: "authorization_endpoint"
+      <*> o .: "token_endpoint"
+      <*> o .: "introspection_endpoint"
+      <*> o .: "revocation_endpoint"
+      <*> o .: "response_types_supported"
+      <*> o .: "grant_types_supported"
+      <*> o .: "token_endpoint_auth_methods_supported"
+      <*> o .: "code_challenge_methods_supported"
+      <*> o .: "scopes_supported"
