@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 
 	"golang.org/x/oauth2"
 )
@@ -64,6 +65,27 @@ func main() {
 		fail("verifier", fmt.Errorf("a wrong verifier was accepted"))
 	}
 	report("wrong verifier refused")
+
+	if token.RefreshToken == "" {
+		fail("renewal", fmt.Errorf("no refresh token"))
+	}
+	stale := *token
+	stale.Expiry = time.Now().Add(-time.Hour)
+	renewed, err := config.TokenSource(context.Background(), &stale).Token()
+	if err != nil {
+		fail("renewal", err)
+	}
+	if renewed.AccessToken == token.AccessToken {
+		fail("renewal", fmt.Errorf("the token was not rotated"))
+	}
+	report("grant renewed and rotated")
+
+	spent := *token
+	spent.Expiry = time.Now().Add(-time.Hour)
+	if _, err := config.TokenSource(context.Background(), &spent).Token(); err == nil {
+		fail("renewal", fmt.Errorf("a spent renewal was accepted"))
+	}
+	report("spent renewal refused")
 
 	fmt.Println("oracle: every flow agreed")
 }
