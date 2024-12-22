@@ -63,7 +63,11 @@ registered =
     { clientIdentifier = ClientId "web"
     , clientSecretHash = Just (hashSecret (ClientSecret "s3cret"))
     , clientRedirects = either (const []) pure endpoint
-    , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
+    , clientGrants =
+        [ AuthorizationCodeGrantType
+        , RefreshTokenGrantType
+        , ClientCredentialsGrantType
+        ]
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
     }
@@ -195,6 +199,9 @@ tests =
         , refusesAWrongSecret
         ]
     , testGroup "renewal" [renewsTheGrant, refusesASpentRenewal]
+    , testGroup
+        "direct"
+        [grantsToTheClientItself, refusesAWiderDirectScope]
     , testGroup "lifecycle" [looksIntoItsOwnToken, withdrawsItsOwnToken]
     , testGroup "metadata" [describesItself, describesOnlyWhatItServes]
     ]
@@ -377,3 +384,31 @@ describesOnlyWhatItServes = testCase "what is described is what is served" $
     , metadataRevocationEndpoint d
     ]
   suffixOf issuer' = maybe "" id . T.stripPrefix issuer'
+
+grantsToTheClientItself :: TestTree
+grantsToTheClientItself = testCase "a client may ask on its own behalf" $
+  withServer $ \manager port -> do
+    answer <-
+      token
+        manager
+        port
+        "s3cret"
+        [("grant_type", "client_credentials"), ("scope", "read")]
+    let issued = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap responseScope issued
+      , fmap responseRefreshToken issued
+      )
+      @?= (200, Just (Just "read"), Just Nothing)
+
+refusesAWiderDirectScope :: TestTree
+refusesAWiderDirectScope = testCase "a wider scope is refused" $
+  withServer $ \manager port -> do
+    answer <-
+      token
+        manager
+        port
+        "s3cret"
+        [("grant_type", "client_credentials"), ("scope", "admin")]
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_scope")

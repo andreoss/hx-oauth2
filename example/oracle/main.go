@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 )
 
 func main() {
@@ -86,6 +87,25 @@ func main() {
 		fail("renewal", fmt.Errorf("a spent renewal was accepted"))
 	}
 	report("spent renewal refused")
+
+	direct := clientcredentials.Config{
+		ClientID:     config.ClientID,
+		ClientSecret: config.ClientSecret,
+		TokenURL:     config.Endpoint.TokenURL,
+		Scopes:       []string{"read"},
+		AuthStyle:    oauth2.AuthStyleInHeader,
+	}
+	own, err := direct.Token(context.Background())
+	if err != nil {
+		fail("client credentials", err)
+	}
+	if own.AccessToken == "" {
+		fail("client credentials", fmt.Errorf("no access token"))
+	}
+	if own.RefreshToken != "" {
+		fail("client credentials", fmt.Errorf("a renewal was offered"))
+	}
+	report("client credentials granted")
 
 	fmt.Println("oracle: every flow agreed")
 }

@@ -62,7 +62,11 @@ seeded issuer identifier credential endpoint = do
       { clientIdentifier = ClientId identifier
       , clientSecretHash = Just (hashSecret (ClientSecret credential))
       , clientRedirects = either (const []) pure (parseRedirect endpoint)
-      , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
+      , clientGrants =
+          [ AuthorizationCodeGrantType
+          , RefreshTokenGrantType
+          , ClientCredentialsGrantType
+          ]
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = ClientSecretBasic
       }

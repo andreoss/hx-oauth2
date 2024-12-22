@@ -9,6 +9,7 @@ module Hx.OAuth2.Core.Request
   , AuthorizationRequest (..)
   , AuthorizationCodeRequest (..)
   , RefreshRequest (..)
+  , DirectRequest (..)
   , TokenRequest (..)
   , TokenHint (..)
   , TokenPresentation (..)
@@ -93,9 +94,16 @@ data RefreshRequest = RefreshRequest
   }
   deriving stock (Show)
 
+data DirectRequest = DirectRequest
+  { directScope :: Maybe Scopes
+  , directResources :: [ResourceIndicator]
+  }
+  deriving stock (Show)
+
 data TokenRequest
   = AuthorizationCodeGrant AuthorizationCodeRequest
   | RefreshGrant RefreshRequest
+  | ClientCredentialsGrant DirectRequest
   deriving stock (Show)
 
 fromPairs :: [(Text, Text)] -> Params
@@ -210,6 +218,7 @@ decodeTokenRequest p =
           "authorization_code" ->
             AuthorizationCodeGrant <$> authorizationCode
           "refresh_token" -> RefreshGrant <$> renewal
+          "client_credentials" -> ClientCredentialsGrant <$> direct
           other ->
             refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
        )
@@ -220,6 +229,10 @@ decodeTokenRequest p =
       <*> (fmap RedirectUri <$> single "redirect_uri" p)
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
+      <*> pure (map ResourceIndicator (values "resource" p))
+  direct =
+    DirectRequest
+      <$> renewedScopes
       <*> pure (map ResourceIndicator (values "resource" p))
   renewal =
     RefreshRequest

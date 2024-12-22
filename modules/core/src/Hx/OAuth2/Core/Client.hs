@@ -20,12 +20,14 @@ import Hx.OAuth2.Core.Types (ClientId)
 data GrantType
   = AuthorizationCodeGrantType
   | RefreshTokenGrantType
+  | ClientCredentialsGrantType
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 grantTypeText :: GrantType -> Text
 grantTypeText = \case
   AuthorizationCodeGrantType -> "authorization_code"
   RefreshTokenGrantType -> "refresh_token"
+  ClientCredentialsGrantType -> "client_credentials"
 
 grantTypeFromText :: Text -> Maybe GrantType
 grantTypeFromText t =

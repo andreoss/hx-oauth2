@@ -88,6 +88,7 @@ import Hx.OAuth2.Server.Token
   ( Issued (..)
   , Vault (..)
   , exchange
+  , grantDirectly
   , renew
   )
 import Hx.OAuth2.Store.Ports (ClientStore)
@@ -167,6 +168,8 @@ tokenHandler environment header params = do
         AuthorizationCodeGrant request ->
           exchange vault lifetimes client request
         RefreshGrant request -> renew vault lifetimes client request
+        ClientCredentialsGrant request ->
+          grantDirectly vault lifetimes client request
       issued <- either refuse pure outcome
       pure
         ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
@@ -179,11 +182,13 @@ claimedClient :: TokenRequest -> Maybe ClientId
 claimedClient = \case
   AuthorizationCodeGrant request -> exchangedClient request
   RefreshGrant request -> renewedClient request
+  ClientCredentialsGrant _ -> Nothing
 
 grantOf :: TokenRequest -> GrantType
 grantOf = \case
   AuthorizationCodeGrant _ -> AuthorizationCodeGrantType
   RefreshGrant _ -> RefreshTokenGrantType
+  ClientCredentialsGrant _ -> ClientCredentialsGrantType
 
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =

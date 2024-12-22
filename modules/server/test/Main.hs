@@ -2,6 +2,7 @@ module Main (main) where
 
 import qualified Hx.OAuth2.Server.AuthorizeTest as AuthorizeTest
 import qualified Hx.OAuth2.Server.ClientAuthTest as ClientAuthTest
+import qualified Hx.OAuth2.Server.DirectTest as DirectTest
 import qualified Hx.OAuth2.Server.InspectTest as InspectTest
 import qualified Hx.OAuth2.Server.RenewTest as RenewTest
 import qualified Hx.OAuth2.Server.TokenTest as TokenTest
@@ -17,5 +18,6 @@ main =
         , TokenTest.tests
         , RenewTest.tests
         , InspectTest.tests
+        , DirectTest.tests
         ]
     )

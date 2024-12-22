@@ -3,6 +3,7 @@ module Hx.OAuth2.Server.Token
   , Issued (..)
   , exchange
   , renew
+  , grantDirectly
   ) where
 
 import Control.Monad (forM_)
@@ -10,6 +11,7 @@ import Hx.OAuth2.Core.Client
   ( Client (..)
   , GrantType (..)
   , allowsGrant
+  , isPublic
   )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
@@ -20,6 +22,7 @@ import Hx.OAuth2.Core.Error
   )
 import Hx.OAuth2.Core.Request
   ( AuthorizationCodeRequest (..)
+  , DirectRequest (..)
   , RefreshRequest (..)
   )
 import Hx.OAuth2.Core.Scope (Scopes)
@@ -100,13 +103,15 @@ exchange vault lifetimes client request = do
             issue
               vault
               lifetimes
-              client
               current
-              family
-              (codeClient code)
-              (codeSubject code)
-              (codeScope code)
-              (codeResources code)
+              Grant
+                { grantFamily = family
+                , grantOwner = codeClient code
+                , grantSubject = Just (codeSubject code)
+                , grantScope = codeScope code
+                , grantResources = codeResources code
+                , grantRenewable = allowsGrant RefreshTokenGrantType client
+                }
           recordIssued
             (vaultCodes vault)
             fingerprint
@@ -139,13 +144,15 @@ renew vault lifetimes client request = do
             <$> issue
               vault
               lifetimes
-              client
               current
-              (refreshFamily held)
-              (refreshClient held)
-              (refreshSubject held)
-              asked
-              (refreshResources held)
+              Grant
+                { grantFamily = refreshFamily held
+                , grantOwner = refreshClient held
+                , grantSubject = Just (refreshSubject held)
+                , grantScope = asked
+                , grantResources = refreshResources held
+                , grantRenewable = True
+                }
      where
       asked = maybe (refreshScope held) id (renewedScope request)
  where
@@ -155,55 +162,91 @@ renew vault lifetimes client request = do
     forM_ tokens (deleteToken (vaultTokens vault))
     pure (Left refused)
 
+data Grant = Grant
+  { grantFamily :: FamilyId
+  , grantOwner :: ClientId
+  , grantSubject :: Maybe Subject
+  , grantScope :: Scopes
+  , grantResources :: [ResourceIndicator]
+  , grantRenewable :: Bool
+  }
+
+grantDirectly
+  :: (MonadClock m, MonadEntropy m)
+  => Vault m
+  -> Lifetimes
+  -> Client
+  -> DirectRequest
+  -> m (Either OAuthError Issued)
+grantDirectly vault lifetimes client request
+  | isPublic client =
+      pure (Left (describe "a public client may not" unauthorized))
+  | not (asked `Scope.isSubsetOf` clientScopes client) =
+      pure (Left (describe "scope exceeds the registration" wrongScope))
+  | otherwise = do
+      current <- now
+      family <- FamilyId <$> freshSecret
+      Right
+        <$> issue
+          vault
+          lifetimes
+          current
+          Grant
+            { grantFamily = family
+            , grantOwner = clientIdentifier client
+            , grantSubject = Nothing
+            , grantScope = asked
+            , grantResources = directResources request
+            , grantRenewable = False
+            }
+ where
+  asked = maybe (clientScopes client) id (directScope request)
+  unauthorized = oauthError UnauthorizedClient
+  wrongScope = oauthError InvalidScope
+
 issue
   :: (MonadEntropy m)
   => Vault m
   -> Lifetimes
-  -> Client
   -> Instant
-  -> FamilyId
-  -> ClientId
-  -> Subject
-  -> Scopes
-  -> [ResourceIndicator]
+  -> Grant
   -> m Issued
-issue vault lifetimes client current family owner subject scope resources = do
+issue vault lifetimes current grant = do
   secret <- freshSecret
   let digest = fingerprintOf secret
   saveToken
     (vaultTokens vault)
     digest
     StoredToken
-      { tokenClient = owner
-      , tokenSubject = Just subject
-      , tokenScope = scope
-      , tokenResources = resources
+      { tokenClient = grantOwner grant
+      , tokenSubject = grantSubject grant
+      , tokenScope = grantScope grant
+      , tokenResources = grantResources grant
       , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
       }
-  attachAccess (vaultRefresh vault) family digest
-  successor <-
-    if allowsGrant RefreshTokenGrantType client
-      then do
-        renewal <- freshSecret
-        saveRefresh
-          (vaultRefresh vault)
-          (fingerprintOf renewal)
-          StoredRefresh
-            { refreshClient = owner
-            , refreshSubject = subject
-            , refreshScope = scope
-            , refreshResources = resources
-            , refreshFamily = family
-            , refreshExpiry = expiresAt current (refreshTokenTtl lifetimes)
-            }
-        pure (Just (RefreshToken renewal))
-      else pure Nothing
+  attachAccess (vaultRefresh vault) (grantFamily grant) digest
+  successor <- case (grantRenewable grant, grantSubject grant) of
+    (True, Just subject) -> do
+      renewal <- freshSecret
+      saveRefresh
+        (vaultRefresh vault)
+        (fingerprintOf renewal)
+        StoredRefresh
+          { refreshClient = grantOwner grant
+          , refreshSubject = subject
+          , refreshScope = grantScope grant
+          , refreshResources = grantResources grant
+          , refreshFamily = grantFamily grant
+          , refreshExpiry = expiresAt current (refreshTokenTtl lifetimes)
+          }
+      pure (Just (RefreshToken renewal))
+    _ -> pure Nothing
   pure
     Issued
       { issuedAccessToken = AccessToken secret
       , issuedRefreshToken = successor
       , issuedExpiresIn = accessTokenTtl lifetimes
-      , issuedScope = scope
+      , issuedScope = grantScope grant
       }
 
 unbound :: OAuthError

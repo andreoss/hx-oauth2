@@ -193,6 +193,7 @@ test-suite server-test
     Hx.OAuth2.Server.AuthorizeTest
     Hx.OAuth2.Server.ClientAuthTest
     Hx.OAuth2.Server.Fake
+    Hx.OAuth2.Server.DirectTest
     Hx.OAuth2.Server.Fixture
     Hx.OAuth2.Server.InspectTest
     Hx.OAuth2.Server.RenewTest
