@@ -8,11 +8,15 @@ module Hx.OAuth2.Store.Ports
   , StoredRefresh (..)
   , RefreshOutcome (..)
   , RefreshStore (..)
+  , DeviceState (..)
+  , StoredDevice (..)
+  , DevicePoll (..)
+  , DeviceStore (..)
   ) where
 
 import Hx.OAuth2.Core.Client (Client)
 import Hx.OAuth2.Core.Scope (Scopes)
-import Hx.OAuth2.Core.Time (Instant)
+import Hx.OAuth2.Core.Time (Instant, Seconds)
 import Hx.OAuth2.Core.Types
   ( ClientId
   , CodeChallenge
@@ -21,6 +25,7 @@ import Hx.OAuth2.Core.Types
   , RedirectUri
   , ResourceIndicator
   , Subject
+  , UserCode
   )
 
 newtype ClientStore m = ClientStore
@@ -89,4 +94,36 @@ data RefreshStore m = RefreshStore
   , consumeRefresh :: Fingerprint -> Instant -> m RefreshOutcome
   , attachAccess :: FamilyId -> Fingerprint -> m ()
   , revokeFamily :: FamilyId -> m [Fingerprint]
+  }
+
+data DeviceState
+  = DevicePending
+  | DeviceApproved Subject
+  | DeviceDenied
+  deriving stock (Eq, Show)
+
+data StoredDevice = StoredDevice
+  { deviceClient :: ClientId
+  , deviceScope :: Scopes
+  , deviceResources :: [ResourceIndicator]
+  , deviceUserCode :: UserCode
+  , deviceState :: DeviceState
+  , deviceInterval :: Seconds
+  , devicePolledAt :: Maybe Instant
+  , deviceExpiry :: Instant
+  }
+  deriving stock (Eq, Show)
+
+data DevicePoll
+  = DeviceWaiting
+  | DevicePollingTooFast
+  | DeviceGranted StoredDevice
+  | DeviceRefused
+  | DeviceGone
+  deriving stock (Eq, Show)
+
+data DeviceStore m = DeviceStore
+  { saveDevice :: Fingerprint -> StoredDevice -> m ()
+  , pollDevice :: Fingerprint -> Instant -> m DevicePoll
+  , decideDevice :: UserCode -> DeviceState -> m Bool
   }

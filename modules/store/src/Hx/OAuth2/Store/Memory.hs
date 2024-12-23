@@ -3,6 +3,7 @@ module Hx.OAuth2.Store.Memory
   , newCodeStore
   , newTokenStore
   , newRefreshStore
+  , newDeviceStore
   ) where
 
 import Control.Concurrent.STM
@@ -18,11 +19,15 @@ import Control.Monad.IO.Class (MonadIO (..))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Hx.OAuth2.Core.Client (Client, clientIdentifier)
-import Hx.OAuth2.Core.Time (Instant, hasExpired)
-import Hx.OAuth2.Core.Types (ClientId, FamilyId, Fingerprint)
+import Hx.OAuth2.Core.Time (Instant, expiresAt, hasExpired)
+import Hx.OAuth2.Core.Types (ClientId, FamilyId, Fingerprint, UserCode)
 import Hx.OAuth2.Store.Ports
   ( ClientStore (..)
   , CodeOutcome (..)
+  , DevicePoll (..)
+  , DeviceState (..)
+  , DeviceStore (..)
+  , StoredDevice (..)
   , CodeStore (..)
   , RefreshOutcome (..)
   , RefreshStore (..)
@@ -158,3 +163,60 @@ newRefreshStore = do
       Nothing -> do
         taken <- readTVar spent
         pure (maybe RefreshUnknown RefreshReplayed (Map.lookup fp taken))
+
+newDeviceStore :: (MonadIO m) => IO (DeviceStore m)
+newDeviceStore = do
+  waiting <- newTVarIO Map.empty
+  pure
+    DeviceStore
+      { saveDevice = \fp d ->
+          liftIO (atomically (modifyTVar' waiting (Map.insert fp d)))
+      , pollDevice = \fp t -> liftIO (atomically (poll' waiting fp t))
+      , decideDevice = \code state ->
+          liftIO (atomically (decide' waiting code state))
+      }
+ where
+  poll'
+    :: TVar (Map Fingerprint StoredDevice)
+    -> Fingerprint
+    -> Instant
+    -> STM DevicePoll
+  poll' waiting fp current = do
+    held <- readTVar waiting
+    case Map.lookup fp held of
+      Nothing -> pure DeviceGone
+      Just d
+        | hasExpired (deviceExpiry d) current -> do
+            writeTVar waiting (Map.delete fp held)
+            pure DeviceGone
+        | tooSoon d -> pure DevicePollingTooFast
+        | otherwise -> do
+            writeTVar
+              waiting
+              (Map.insert fp d{devicePolledAt = Just current} held)
+            case deviceState d of
+              DevicePending -> pure DeviceWaiting
+              DeviceDenied -> do
+                writeTVar waiting (Map.delete fp held)
+                pure DeviceRefused
+              DeviceApproved _ -> do
+                writeTVar waiting (Map.delete fp held)
+                pure (DeviceGranted d)
+       where
+        tooSoon held' = case devicePolledAt held' of
+          Nothing -> False
+          Just before ->
+            not (hasExpired (expiresAt before (deviceInterval d)) current)
+
+  decide'
+    :: TVar (Map Fingerprint StoredDevice)
+    -> UserCode
+    -> DeviceState
+    -> STM Bool
+  decide' waiting code state = do
+    held <- readTVar waiting
+    case [fp | (fp, d) <- Map.toList held, deviceUserCode d == code] of
+      [] -> pure False
+      fp : _ -> do
+        modifyTVar' waiting (Map.adjust (\d -> d{deviceState = state}) fp)
+        pure True

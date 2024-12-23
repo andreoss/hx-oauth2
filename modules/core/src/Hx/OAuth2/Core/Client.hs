@@ -21,6 +21,7 @@ data GrantType
   = AuthorizationCodeGrantType
   | RefreshTokenGrantType
   | ClientCredentialsGrantType
+  | DeviceCodeGrantType
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 grantTypeText :: GrantType -> Text
@@ -28,6 +29,7 @@ grantTypeText = \case
   AuthorizationCodeGrantType -> "authorization_code"
   RefreshTokenGrantType -> "refresh_token"
   ClientCredentialsGrantType -> "client_credentials"
+  DeviceCodeGrantType -> "urn:ietf:params:oauth:grant-type:device_code"
 
 grantTypeFromText :: Text -> Maybe GrantType
 grantTypeFromText t =

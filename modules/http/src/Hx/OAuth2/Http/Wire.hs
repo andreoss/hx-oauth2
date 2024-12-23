@@ -3,6 +3,7 @@ module Hx.OAuth2.Http.Wire
   , ErrorResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
+  , DeviceResponse (..)
   , errorResponseOf
   ) where
 
@@ -130,6 +131,7 @@ data Metadata = Metadata
   , metadataTokenEndpoint :: Text
   , metadataIntrospectionEndpoint :: Text
   , metadataRevocationEndpoint :: Text
+  , metadataDeviceEndpoint :: Text
   , metadataResponseTypes :: [Text]
   , metadataGrantTypes :: [Text]
   , metadataAuthMethods :: [Text]
@@ -146,6 +148,7 @@ instance ToJSON Metadata where
       , "token_endpoint" .= metadataTokenEndpoint m
       , "introspection_endpoint" .= metadataIntrospectionEndpoint m
       , "revocation_endpoint" .= metadataRevocationEndpoint m
+      , "device_authorization_endpoint" .= metadataDeviceEndpoint m
       , "response_types_supported" .= metadataResponseTypes m
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
@@ -161,8 +164,40 @@ instance FromJSON Metadata where
       <*> o .: "token_endpoint"
       <*> o .: "introspection_endpoint"
       <*> o .: "revocation_endpoint"
+      <*> o .: "device_authorization_endpoint"
       <*> o .: "response_types_supported"
       <*> o .: "grant_types_supported"
       <*> o .: "token_endpoint_auth_methods_supported"
       <*> o .: "code_challenge_methods_supported"
       <*> o .: "scopes_supported"
+
+data DeviceResponse = DeviceResponse
+  { deviceResponseCode :: Text
+  , deviceResponseUserCode :: Text
+  , deviceResponseVerification :: Text
+  , deviceResponseVerificationComplete :: Text
+  , deviceResponseExpiresIn :: Int
+  , deviceResponseInterval :: Int
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON DeviceResponse where
+  toJSON r =
+    object
+      [ "device_code" .= deviceResponseCode r
+      , "user_code" .= deviceResponseUserCode r
+      , "verification_uri" .= deviceResponseVerification r
+      , "verification_uri_complete" .= deviceResponseVerificationComplete r
+      , "expires_in" .= deviceResponseExpiresIn r
+      , "interval" .= deviceResponseInterval r
+      ]
+
+instance FromJSON DeviceResponse where
+  parseJSON = withObject "DeviceResponse" $ \o ->
+    DeviceResponse
+      <$> o .: "device_code"
+      <*> o .: "user_code"
+      <*> o .: "verification_uri"
+      <*> o .: "verification_uri_complete"
+      <*> o .: "expires_in"
+      <*> o .: "interval"

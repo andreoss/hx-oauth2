@@ -10,12 +10,16 @@ module Hx.OAuth2.Core.Request
   , AuthorizationCodeRequest (..)
   , RefreshRequest (..)
   , DirectRequest (..)
+  , DeviceRequest (..)
+  , DeviceAuthorizationRequest (..)
   , TokenRequest (..)
   , TokenHint (..)
   , TokenPresentation (..)
   , decodeAuthorizationRequest
   , decodeTokenRequest
   , decodeTokenPresentation
+  , decodeDeviceAuthorization
+  , deviceAuthorizationParams
   , presentationParams
   , toOAuthError
   , authorizationParams
@@ -40,6 +44,7 @@ import Hx.OAuth2.Core.Types
   , ClientId (..)
   , CodeChallenge (..)
   , CodeVerifier (..)
+  , DeviceCode (..)
   , RedirectUri (..)
   , RefreshToken (..)
   , ResourceIndicator (..)
@@ -104,6 +109,19 @@ data TokenRequest
   = AuthorizationCodeGrant AuthorizationCodeRequest
   | RefreshGrant RefreshRequest
   | ClientCredentialsGrant DirectRequest
+  | DeviceGrant DeviceRequest
+  deriving stock (Show)
+
+data DeviceRequest = DeviceRequest
+  { polledCode :: DeviceCode
+  , polledClient :: Maybe ClientId
+  }
+  deriving stock (Show)
+
+data DeviceAuthorizationRequest = DeviceAuthorizationRequest
+  { beganScope :: Maybe Scopes
+  , beganResources :: [ResourceIndicator]
+  }
   deriving stock (Show)
 
 fromPairs :: [(Text, Text)] -> Params
@@ -134,6 +152,7 @@ tokenParams =
   , "resource"
   , "refresh_token"
   , "scope"
+  , "device_code"
   ]
 
 invalid :: Text -> Text -> Decoded a
@@ -219,6 +238,8 @@ decodeTokenRequest p =
             AuthorizationCodeGrant <$> authorizationCode
           "refresh_token" -> RefreshGrant <$> renewal
           "client_credentials" -> ClientCredentialsGrant <$> direct
+          "urn:ietf:params:oauth:grant-type:device_code" ->
+            DeviceGrant <$> polled
           other ->
             refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
        )
@@ -230,6 +251,10 @@ decodeTokenRequest p =
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
       <*> pure (map ResourceIndicator (values "resource" p))
+  polled =
+    DeviceRequest
+      <$> (DeviceCode <$> required "device_code" p)
+      <*> (fmap ClientId <$> single "client_id" p)
   direct =
     DirectRequest
       <$> renewedScopes
@@ -311,3 +336,28 @@ decodeTokenPresentation p =
           UnsupportedTokenType
           "token_type_hint"
           ("unsupported: " <> other)
+
+deviceAuthorizationParams :: [Text]
+deviceAuthorizationParams =
+  [ "scope"
+  , "resource"
+  , "client_id"
+  , "client_secret"
+  , "client_assertion"
+  , "client_assertion_type"
+  ]
+
+decodeDeviceAuthorization :: Params -> Decoded DeviceAuthorizationRequest
+decodeDeviceAuthorization p =
+  known deviceAuthorizationParams p
+    *> ( DeviceAuthorizationRequest
+          <$> asked
+          <*> pure (map ResourceIndicator (values "resource" p))
+       )
+ where
+  asked =
+    single "scope" p `andThen` \case
+      Nothing -> pure Nothing
+      Just raw -> case parseScopes raw of
+        Left _ -> refuse InvalidScope "scope" "not a scope string"
+        Right s -> pure (Just s)

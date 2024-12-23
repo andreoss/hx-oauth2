@@ -1,6 +1,8 @@
 module Hx.OAuth2.Server.Token
   ( Vault (..)
   , Issued (..)
+  , Grant (..)
+  , issue
   , exchange
   , renew
   , grantDirectly

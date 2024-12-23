@@ -14,19 +14,69 @@ import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
   , Issuer (..)
+  , UserCode (..)
   )
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Token (Vault (..))
-import Hx.OAuth2.Server.Runtime (App, application)
+import Hx.OAuth2.Core.Request (Params, paramValue)
+import Hx.OAuth2.Http.Api (Api)
+import Hx.OAuth2.Http.Form ()
+import Hx.OAuth2.Server.Http (handlers)
+import Hx.OAuth2.Server.Runtime (App, runApp)
+import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
+import Servant
+  ( NoContent (..)
+  , Proxy (..)
+  , ReqBody
+  , ServerT
+  , Verb
+  , FormUrlEncoded
+  , JSON
+  , StdMethod (POST)
+  , hoistServer
+  , serve
+  , (:<|>) (..)
+  , (:>)
+  )
 import Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
+  , newDeviceStore
   , newRefreshStore
   , newTokenStore
   )
 import Network.Wai.Handler.Warp (run)
 import System.Environment (lookupEnv)
+
+type Development =
+  Api
+    :<|> "device"
+      :> "approve"
+      :> ReqBody '[FormUrlEncoded] Params
+      :> Verb 'POST 200 '[JSON] NoContent
+
+development :: Proxy Development
+development = Proxy
+
+routes :: Environment App -> ServerT Development App
+routes environment = handlers environment :<|> approve environment
+
+approve :: Environment App -> Params -> App NoContent
+approve environment params =
+  case (paramValue "user_code" params, paramValue "action" params) of
+    (Just code, action) -> do
+      _ <-
+        decideDevice
+          (environmentDevices environment)
+          (UserCode code)
+          (decision action)
+      pure NoContent
+    _ -> pure NoContent
+ where
+  decision = \case
+    Just "deny" -> DeviceDenied
+    _ -> DeviceApproved "alice"
 
 main :: IO ()
 main = do
@@ -40,23 +90,34 @@ main = do
         Issuer (T.pack (fromMaybe ("http://127.0.0.1:" <> show port) origin))
   environment <-
     seeded issuer (T.pack identifier) (T.pack credential) (T.pack endpoint)
-  run port (application environment)
+  run port (serve development (hoistServer development runApp (routes environment)))
 
 seeded :: Issuer -> T.Text -> T.Text -> T.Text -> IO (Environment App)
 seeded issuer identifier credential endpoint = do
-  clients <- newClientStore [client]
+  clients <- newClientStore [client, device]
   codes <- newCodeStore
   tokens <- newTokenStore
   refresh <- newRefreshStore
+  devices <- newDeviceStore
   pure
     Environment
       { environmentClients = clients
       , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
       , environmentSubject = pure (Just "alice")
+      , environmentDevices = devices
       , environmentIssuer = issuer
       }
  where
+  device =
+    Client
+      { clientIdentifier = ClientId "device"
+      , clientSecretHash = Nothing
+      , clientRedirects = []
+      , clientGrants = [DeviceCodeGrantType, RefreshTokenGrantType]
+      , clientScopes = Scope.fromList ["read", "write"]
+      , clientAuthMethod = NoAuthentication
+      }
   client =
     Client
       { clientIdentifier = ClientId identifier
@@ -66,6 +127,7 @@ seeded issuer identifier credential endpoint = do
           [ AuthorizationCodeGrantType
           , RefreshTokenGrantType
           , ClientCredentialsGrantType
+          , DeviceCodeGrantType
           ]
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = ClientSecretBasic

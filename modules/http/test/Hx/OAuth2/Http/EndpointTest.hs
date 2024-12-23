@@ -18,9 +18,11 @@ import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
   , Issuer (..)
+  , UserCode (..)
   )
 import Hx.OAuth2.Http.Wire
-  ( ErrorResponse (..)
+  ( DeviceResponse (..)
+  , ErrorResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
   , TokenResponse (..)
@@ -29,10 +31,13 @@ import Hx.OAuth2.Jose.Base64 (encodeBase64)
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Token (Vault (..))
-import Hx.OAuth2.Server.Runtime (App, application)
+import Hx.OAuth2.Server.Runtime (App, application, runApp)
+import Servant (runHandler)
+import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
 import Hx.OAuth2.Store.Memory
   ( newClientStore
   , newCodeStore
+  , newDeviceStore
   , newRefreshStore
   , newTokenStore
   )
@@ -77,26 +82,42 @@ registered =
 issuer :: Issuer
 issuer = Issuer "http://127.0.0.1"
 
+appliance :: Client
+appliance =
+  Client
+    { clientIdentifier = ClientId "device"
+    , clientSecretHash = Nothing
+    , clientRedirects = []
+    , clientGrants = [DeviceCodeGrantType]
+    , clientScopes = Scope.fromList ["read"]
+    , clientAuthMethod = NoAuthentication
+    }
+
 environment :: IO (Environment App)
 environment = do
-  clients <- newClientStore [registered]
+  clients <- newClientStore [registered, appliance]
   codes <- newCodeStore
   tokens <- newTokenStore
   refresh <- newRefreshStore
+  devices <- newDeviceStore
   pure
     Environment
       { environmentClients = clients
       , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
       , environmentSubject = pure (Just "alice")
+      , environmentDevices = devices
       , environmentIssuer = issuer
       }
 
 withServer :: (Manager -> Port -> IO a) -> IO a
-withServer use = do
+withServer use = withServed (\_ manager port -> use manager port)
+
+withServed :: (Environment App -> Manager -> Port -> IO a) -> IO a
+withServed use = do
   built <- environment
   manager <- newManager defaultManagerSettings
-  testWithApplication (pure (application built)) (use manager)
+  testWithApplication (pure (application built)) (use built manager)
 
 data Answer = Answer
   { answerStatus :: Int
@@ -204,6 +225,12 @@ tests =
         [grantsToTheClientItself, refusesAWiderDirectScope]
     , testGroup "lifecycle" [looksIntoItsOwnToken, withdrawsItsOwnToken]
     , testGroup "metadata" [describesItself, describesOnlyWhatItServes]
+    , testGroup
+        "device"
+        [ beginsADeviceGrant
+        , withholdsWhileUndecided
+        , issuesOnceApproved
+        ]
     ]
 
 redirectsWithACode :: TestTree
@@ -412,3 +439,73 @@ refusesAWiderDirectScope = testCase "a wider scope is refused" $
         [("grant_type", "client_credentials"), ("scope", "admin")]
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_scope")
+
+plainPost :: Manager -> String -> Port -> [(Text, Text)] -> IO Answer
+plainPost manager path port fields = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf
+    <$> httpLbs
+      ( urlEncodedBody
+          [(TE.encodeUtf8 k, TE.encodeUtf8 v) | (k, v) <- fields]
+          request
+      )
+      manager
+
+beginsADeviceGrant :: TestTree
+beginsADeviceGrant = testCase "a device is given something to show" $
+  withServer $ \manager port -> do
+    answer <-
+      plainPost manager "/device_authorization" port [("client_id", "device")]
+    let begun = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap (T.length . deviceResponseUserCode) begun
+      , fmap deviceResponseInterval begun
+      )
+      @?= (200, Just 9, Just 5)
+
+withholdsWhileUndecided :: TestTree
+withholdsWhileUndecided = testCase "an undecided grant is withheld" $
+  withServer $ \manager port -> do
+    begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
+    case decode (answerBody begun) of
+      Nothing -> assertFailure "the device answer did not decode"
+      Just device -> do
+        answer <- pollFor manager port (deviceResponseCode device)
+        (answerStatus answer, fmap responseError (decode (answerBody answer)))
+          @?= (400, Just "authorization_pending")
+
+issuesOnceApproved :: TestTree
+issuesOnceApproved = testCase "an approved grant becomes a token" $
+  withServed $ \built manager port -> do
+    begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
+    case decode (answerBody begun) of
+      Nothing -> assertFailure "the device answer did not decode"
+      Just device -> do
+        _ <-
+          inIO
+            ( decideDevice
+                (environmentDevices built)
+                (UserCode (deviceResponseUserCode device))
+                (DeviceApproved "alice")
+            )
+        answer <- pollFor manager port (deviceResponseCode device)
+        ( answerStatus answer
+          , fmap responseScope (decode (answerBody answer))
+          )
+          @?= (200, Just (Just "read"))
+
+inIO :: App a -> IO a
+inIO action = do
+  outcome <- runHandler (runApp action)
+  either (assertFailure . show) pure outcome
+
+pollFor :: Manager -> Port -> Text -> IO Answer
+pollFor manager port code =
+  plainPost
+    manager
+    "/token"
+    port
+    [ ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+    , ("device_code", code)
+    , ("client_id", "device")
+    ]

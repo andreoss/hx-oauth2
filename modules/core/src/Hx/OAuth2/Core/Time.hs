@@ -30,6 +30,7 @@ data Lifetimes = Lifetimes
   , accessTokenTtl :: Seconds
   , refreshTokenTtl :: Seconds
   , deviceCodeTtl :: Seconds
+  , devicePollInterval :: Seconds
   , clockSkew :: Seconds
   }
   deriving stock (Eq, Show)
@@ -41,6 +42,7 @@ defaultLifetimes =
     , accessTokenTtl = Seconds 600
     , refreshTokenTtl = Seconds 2592000
     , deviceCodeTtl = Seconds 600
+    , devicePollInterval = Seconds 5
     , clockSkew = Seconds 60
     }
 

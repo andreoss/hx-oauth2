@@ -1,0 +1,150 @@
+module Hx.OAuth2.Server.Device
+  ( Began (..)
+  , begin
+  , poll
+  ) where
+
+import qualified Data.ByteString as BS
+import Data.Text (Text)
+import qualified Data.Text as T
+import Hx.OAuth2.Core.Client
+  ( Client (..)
+  , GrantType (..)
+  , allowsGrant
+  )
+import Hx.OAuth2.Core.Entropy (MonadEntropy (..))
+import Hx.OAuth2.Core.Error
+  ( ErrorCode (..)
+  , OAuthError
+  , describe
+  , oauthError
+  )
+import Hx.OAuth2.Core.Request
+  ( DeviceAuthorizationRequest (..)
+  , DeviceRequest (..)
+  )
+import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Time
+  ( Lifetimes (..)
+  , MonadClock (..)
+  , Seconds
+  , expiresAt
+  )
+import Hx.OAuth2.Core.Types
+  ( DeviceCode (..)
+  , FamilyId (..)
+  , Sensitive (..)
+  , UserCode (..)
+  )
+import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
+import Hx.OAuth2.Server.Token
+  ( Grant (..)
+  , Issued
+  , Vault
+  , issue
+  )
+import Hx.OAuth2.Store.Ports
+  ( DevicePoll (..)
+  , DeviceState (..)
+  , DeviceStore (..)
+  , StoredDevice (..)
+  )
+
+data Began = Began
+  { beganDeviceCode :: DeviceCode
+  , beganUserCode :: UserCode
+  , beganInterval :: Seconds
+  , beganExpiresIn :: Seconds
+  }
+  deriving stock (Show)
+
+begin
+  :: (MonadClock m, MonadEntropy m)
+  => DeviceStore m
+  -> Lifetimes
+  -> Client
+  -> DeviceAuthorizationRequest
+  -> m (Either OAuthError Began)
+begin devices lifetimes client request
+  | not (allowsGrant DeviceCodeGrantType client) =
+      pure (Left (describe "grant not registered" (oauthError UnauthorizedClient)))
+  | not (asked `Scope.isSubsetOf` clientScopes client) =
+      pure (Left (describe "scope exceeds the registration" (oauthError InvalidScope)))
+  | otherwise = do
+      current <- now
+      secret <- freshSecret
+      shown <- userCode
+      saveDevice
+        devices
+        (fingerprintOf secret)
+        StoredDevice
+          { deviceClient = clientIdentifier client
+          , deviceScope = asked
+          , deviceResources = beganResources request
+          , deviceUserCode = shown
+          , deviceState = DevicePending
+          , deviceInterval = devicePollInterval lifetimes
+          , devicePolledAt = Nothing
+          , deviceExpiry = expiresAt current (deviceCodeTtl lifetimes)
+          }
+      pure
+        ( Right
+            Began
+              { beganDeviceCode = DeviceCode secret
+              , beganUserCode = shown
+              , beganInterval = devicePollInterval lifetimes
+              , beganExpiresIn = deviceCodeTtl lifetimes
+              }
+        )
+ where
+  asked = maybe (clientScopes client) id (beganScope request)
+
+poll
+  :: (MonadClock m, MonadEntropy m)
+  => Vault m
+  -> DeviceStore m
+  -> Lifetimes
+  -> Client
+  -> DeviceRequest
+  -> m (Either OAuthError Issued)
+poll vault devices lifetimes client request = do
+  current <- now
+  outcome <- pollDevice devices (fingerprintOf (reveal (polledCode request))) current
+  case outcome of
+    DeviceWaiting -> pure (Left (fault AuthorizationPending "not yet decided"))
+    DevicePollingTooFast -> pure (Left (fault SlowDown "polled too often"))
+    DeviceGone -> pure (Left (fault ExpiredToken "the grant ran out"))
+    DeviceRefused -> pure (Left (fault AccessDenied "the end user refused"))
+    DeviceGranted held
+      | deviceClient held /= clientIdentifier client ->
+          pure (Left (fault InvalidGrant "the grant is not usable"))
+      | otherwise -> case deviceState held of
+          DeviceApproved subject -> do
+            family <- FamilyId <$> freshSecret
+            Right
+              <$> issue
+                vault
+                lifetimes
+                current
+                Grant
+                  { grantFamily = family
+                  , grantOwner = deviceClient held
+                  , grantSubject = Just subject
+                  , grantScope = deviceScope held
+                  , grantResources = deviceResources held
+                  , grantRenewable = allowsGrant RefreshTokenGrantType client
+                  }
+          _ -> pure (Left (fault InvalidGrant "the grant is not usable"))
+ where
+  fault code detail = describe detail (oauthError code)
+
+userCode :: (MonadEntropy m) => m UserCode
+userCode = do
+  bytes <- entropy 8
+  let shown = T.pack [pick b | b <- BS.unpack bytes]
+  pure (UserCode (T.take 4 shown <> "-" <> T.drop 4 shown))
+ where
+  pick b = T.index alphabet (fromIntegral b `mod` T.length alphabet)
+
+alphabet :: Text
+alphabet = "BCDFGHJKLMNPQRSTVWXZ"

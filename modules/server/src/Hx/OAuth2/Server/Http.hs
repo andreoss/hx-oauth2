@@ -30,11 +30,13 @@ import Hx.OAuth2.Core.Error
 import Hx.OAuth2.Core.Redirect (appendQuery)
 import Hx.OAuth2.Core.Request
   ( AuthorizationCodeRequest (..)
+  , DeviceRequest (..)
   , Params
   , RefreshRequest (..)
   , TokenRequest (..)
   , TokenRequest (..)
   , decodeAuthorizationRequest
+  , decodeDeviceAuthorization
   , decodeTokenPresentation
   , decodeTokenRequest
   , fromPairs
@@ -53,6 +55,7 @@ import Hx.OAuth2.Core.Types
   , ClientSecret (..)
   , Issuer (..)
   , ResourceIndicator (..)
+  , UserCode (..)
   , Sensitive (..)
   , StateValue (..)
   , Subject (..)
@@ -60,6 +63,7 @@ import Hx.OAuth2.Core.Types
 import Hx.OAuth2.Core.Validation (Validation (..))
 import Hx.OAuth2.Http.Api
   ( Api
+  , Begun
   , Described
   , Inspected
   , Issued'
@@ -67,7 +71,8 @@ import Hx.OAuth2.Http.Api
   , Withdrawn
   )
 import Hx.OAuth2.Http.Wire
-  ( IntrospectionResponse (..)
+  ( DeviceResponse (..)
+  , IntrospectionResponse (..)
   , Metadata (..)
   , TokenResponse (..)
   , errorResponseOf
@@ -79,6 +84,7 @@ import Hx.OAuth2.Server.Authorize
   , authorize
   )
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
+import Hx.OAuth2.Server.Device (Began (..), begin, poll)
 import Hx.OAuth2.Server.Inspect
   ( Inspection (..)
   , introspect
@@ -91,7 +97,7 @@ import Hx.OAuth2.Server.Token
   , grantDirectly
   , renew
   )
-import Hx.OAuth2.Store.Ports (ClientStore)
+import Hx.OAuth2.Store.Ports (ClientStore, DeviceStore)
 import Network.HTTP.Types (Query, urlDecode)
 import Servant
   ( NoContent (..)
@@ -106,6 +112,7 @@ data Environment m = Environment
   , environmentVault :: Vault m
   , environmentLifetimes :: Lifetimes
   , environmentSubject :: m (Maybe Subject)
+  , environmentDevices :: DeviceStore m
   , environmentIssuer :: Issuer
   }
 
@@ -118,6 +125,7 @@ handlers environment =
     :<|> tokenHandler environment
     :<|> introspectHandler environment
     :<|> revokeHandler environment
+    :<|> deviceHandler environment
     :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
@@ -170,6 +178,8 @@ tokenHandler environment header params = do
         RefreshGrant request -> renew vault lifetimes client request
         ClientCredentialsGrant request ->
           grantDirectly vault lifetimes client request
+        DeviceGrant request ->
+          poll vault (environmentDevices environment) lifetimes client request
       issued <- either refuse pure outcome
       pure
         ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
@@ -183,12 +193,14 @@ claimedClient = \case
   AuthorizationCodeGrant request -> exchangedClient request
   RefreshGrant request -> renewedClient request
   ClientCredentialsGrant _ -> Nothing
+  DeviceGrant request -> polledClient request
 
 grantOf :: TokenRequest -> GrantType
 grantOf = \case
   AuthorizationCodeGrant _ -> AuthorizationCodeGrantType
   RefreshGrant _ -> RefreshTokenGrantType
   ClientCredentialsGrant _ -> ClientCredentialsGrantType
+  DeviceGrant _ -> DeviceCodeGrantType
 
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =
@@ -342,9 +354,49 @@ describedBy (Issuer name) =
     , metadataTokenEndpoint = name <> "/token"
     , metadataIntrospectionEndpoint = name <> "/introspect"
     , metadataRevocationEndpoint = name <> "/revoke"
+    , metadataDeviceEndpoint = name <> "/device_authorization"
     , metadataResponseTypes = ["code"]
     , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]
     , metadataChallengeMethods = ["S256"]
     , metadataScopes = []
     }
+
+deviceHandler
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Begun
+deviceHandler environment header params = do
+  client <- authenticated environment header params
+  case decodeDeviceAuthorization params of
+    Failure faults -> refuse (toOAuthError faults)
+    Success request -> do
+      outcome <-
+        begin
+          (environmentDevices environment)
+          (environmentLifetimes environment)
+          client
+          request
+      began <- either refuse pure outcome
+      pure
+        ( addHeader
+            "no-store"
+            ( addHeader
+                "no-cache"
+                (deviceResponseOf (environmentIssuer environment) began)
+            )
+        )
+
+deviceResponseOf :: Issuer -> Began -> DeviceResponse
+deviceResponseOf (Issuer name) began =
+  DeviceResponse
+    { deviceResponseCode = reveal (beganDeviceCode began)
+    , deviceResponseUserCode = shown
+    , deviceResponseVerification = verification
+    , deviceResponseVerificationComplete =
+        verification <> "?user_code=" <> shown
+    , deviceResponseExpiresIn = secondsOf (beganExpiresIn began)
+    , deviceResponseInterval = secondsOf (beganInterval began)
+    }
+ where
+  UserCode shown = beganUserCode began
+  verification = name <> "/device"
+  secondsOf (Seconds n) = n

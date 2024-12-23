@@ -1,5 +1,6 @@
 module Hx.OAuth2.Server.Runtime
   ( App
+  , runApp
   , application
   ) where
 
@@ -19,7 +20,7 @@ import Servant
   , serve
   )
 
-newtype App a = App {unApp :: Handler a}
+newtype App a = App {runApp :: Handler a}
   deriving newtype
     ( Applicative
     , Functor
@@ -36,4 +37,4 @@ instance MonadEntropy App where
 
 application :: Environment App -> Application
 application environment =
-  serve api (hoistServer api unApp (handlers environment))
+  serve api (hoistServer api runApp (handlers environment))

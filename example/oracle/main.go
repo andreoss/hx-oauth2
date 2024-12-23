@@ -24,9 +24,10 @@ func main() {
 		RedirectURL:  env("OAUTH2_REDIRECT_URI", "https://client.example/cb"),
 		Scopes:       []string{"read"},
 		Endpoint: oauth2.Endpoint{
-			AuthURL:   base + "/authorize",
-			TokenURL:  base + "/token",
-			AuthStyle: oauth2.AuthStyleInHeader,
+			AuthURL:       base + "/authorize",
+			DeviceAuthURL: base + "/device_authorization",
+			TokenURL:      base + "/token",
+			AuthStyle:     oauth2.AuthStyleInHeader,
 		},
 	}
 
@@ -107,7 +108,59 @@ func main() {
 	}
 	report("client credentials granted")
 
+	public := oauth2.Config{
+		ClientID: env("OAUTH2_DEVICE_CLIENT_ID", "device"),
+		Scopes:   []string{"read"},
+		Endpoint: oauth2.Endpoint{
+			TokenURL:      base + "/token",
+			DeviceAuthURL: base + "/device_authorization",
+			AuthStyle:     oauth2.AuthStyleInParams,
+		},
+	}
+
+	device, err := public.DeviceAuth(context.Background())
+	if err != nil {
+		fail("device", err)
+	}
+	if device.UserCode == "" || device.DeviceCode == "" {
+		fail("device", fmt.Errorf("nothing to show or to poll with"))
+	}
+	if _, err := public.DeviceAccessToken(pending(), device); err == nil {
+		fail("device", fmt.Errorf("an undecided grant was answered"))
+	}
+	report("undecided device grant withheld")
+
+	if err := approve(base, device.UserCode); err != nil {
+		fail("device", err)
+	}
+	deviceToken, err := public.DeviceAccessToken(context.Background(), device)
+	if err != nil {
+		fail("device", err)
+	}
+	if deviceToken.AccessToken == "" {
+		fail("device", fmt.Errorf("no access token"))
+	}
+	report("device grant approved and issued")
+
 	fmt.Println("oracle: every flow agreed")
+}
+
+func pending() context.Context {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	_ = cancel
+	return ctx
+}
+
+func approve(base, userCode string) error {
+	response, err := http.PostForm(base+"/device/approve", url.Values{"user_code": {userCode}})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("approval answered %d", response.StatusCode)
+	}
+	return nil
 }
 
 func follow(target string) (string, string, error) {
