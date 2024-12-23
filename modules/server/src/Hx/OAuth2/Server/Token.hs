@@ -27,6 +27,7 @@ import Hx.OAuth2.Core.Request
   , DirectRequest (..)
   , RefreshRequest (..)
   )
+import Data.Text (Text)
 import Hx.OAuth2.Core.Scope (Scopes)
 import qualified Hx.OAuth2.Core.Scope as Scope
 import Hx.OAuth2.Core.Time
@@ -67,6 +68,7 @@ data Vault m = Vault
 data Issued = Issued
   { issuedAccessToken :: AccessToken
   , issuedRefreshToken :: Maybe RefreshToken
+  , issuedKind :: Maybe Text
   , issuedExpiresIn :: Seconds
   , issuedScope :: Scopes
   }
@@ -109,6 +111,7 @@ exchange vault lifetimes client request = do
               Grant
                 { grantFamily = family
                 , grantOwner = codeClient code
+                , grantActor = Nothing
                 , grantSubject = Just (codeSubject code)
                 , grantScope = codeScope code
                 , grantResources = codeResources code
@@ -150,6 +153,7 @@ renew vault lifetimes client request = do
               Grant
                 { grantFamily = refreshFamily held
                 , grantOwner = refreshClient held
+                , grantActor = Nothing
                 , grantSubject = Just (refreshSubject held)
                 , grantScope = asked
                 , grantResources = refreshResources held
@@ -167,6 +171,7 @@ renew vault lifetimes client request = do
 data Grant = Grant
   { grantFamily :: FamilyId
   , grantOwner :: ClientId
+  , grantActor :: Maybe ClientId
   , grantSubject :: Maybe Subject
   , grantScope :: Scopes
   , grantResources :: [ResourceIndicator]
@@ -196,6 +201,7 @@ grantDirectly vault lifetimes client request
           Grant
             { grantFamily = family
             , grantOwner = clientIdentifier client
+            , grantActor = Nothing
             , grantSubject = Nothing
             , grantScope = asked
             , grantResources = directResources request
@@ -221,6 +227,7 @@ issue vault lifetimes current grant = do
     digest
     StoredToken
       { tokenClient = grantOwner grant
+      , tokenActor = grantActor grant
       , tokenSubject = grantSubject grant
       , tokenScope = grantScope grant
       , tokenResources = grantResources grant
@@ -247,6 +254,7 @@ issue vault lifetimes current grant = do
     Issued
       { issuedAccessToken = AccessToken secret
       , issuedRefreshToken = successor
+      , issuedKind = Nothing
       , issuedExpiresIn = accessTokenTtl lifetimes
       , issuedScope = grantScope grant
       }

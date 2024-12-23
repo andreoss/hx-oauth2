@@ -85,6 +85,7 @@ import Hx.OAuth2.Server.Authorize
   )
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
 import Hx.OAuth2.Server.Device (Began (..), begin, poll)
+import Hx.OAuth2.Server.Trade (trade)
 import Hx.OAuth2.Server.Inspect
   ( Inspection (..)
   , introspect
@@ -180,6 +181,7 @@ tokenHandler environment header params = do
           grantDirectly vault lifetimes client request
         DeviceGrant request ->
           poll vault (environmentDevices environment) lifetimes client request
+        ExchangeGrant request -> trade vault lifetimes client request
       issued <- either refuse pure outcome
       pure
         ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
@@ -194,6 +196,7 @@ claimedClient = \case
   RefreshGrant request -> renewedClient request
   ClientCredentialsGrant _ -> Nothing
   DeviceGrant request -> polledClient request
+  ExchangeGrant _ -> Nothing
 
 grantOf :: TokenRequest -> GrantType
 grantOf = \case
@@ -201,6 +204,7 @@ grantOf = \case
   RefreshGrant _ -> RefreshTokenGrantType
   ClientCredentialsGrant _ -> ClientCredentialsGrantType
   DeviceGrant _ -> DeviceCodeGrantType
+  ExchangeGrant _ -> TokenExchangeGrantType
 
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =
@@ -209,6 +213,7 @@ tokenResponseOf issued =
     , responseTokenType = "Bearer"
     , responseExpiresIn = case issuedExpiresIn issued of Seconds n -> n
     , responseRefreshToken = fmap reveal (issuedRefreshToken issued)
+    , responseIssuedTokenType = issuedKind issued
     , responseScope =
         if Scope.isEmpty (issuedScope issued)
           then Nothing

@@ -116,6 +116,7 @@ library server
     Hx.OAuth2.Server.Issue
     Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
+    Hx.OAuth2.Server.Trade
 
   build-depends:
     , aeson
@@ -200,6 +201,7 @@ test-suite server-test
     Hx.OAuth2.Server.InspectTest
     Hx.OAuth2.Server.RenewTest
     Hx.OAuth2.Server.TokenTest
+    Hx.OAuth2.Server.TradeTest
 
   build-depends:
     , base

@@ -11,6 +11,8 @@ module Hx.OAuth2.Core.Request
   , RefreshRequest (..)
   , DirectRequest (..)
   , DeviceRequest (..)
+  , ExchangeRequest (..)
+  , TokenType (..)
   , DeviceAuthorizationRequest (..)
   , TokenRequest (..)
   , TokenHint (..)
@@ -40,7 +42,9 @@ import Hx.OAuth2.Core.Error
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
 import Hx.OAuth2.Core.Scope (Scopes, empty, parseScopes)
 import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
+  ( AccessToken (..)
+  , Audience (..)
+  , AuthorizationCode (..)
   , ClientId (..)
   , CodeChallenge (..)
   , CodeVerifier (..)
@@ -110,6 +114,19 @@ data TokenRequest
   | RefreshGrant RefreshRequest
   | ClientCredentialsGrant DirectRequest
   | DeviceGrant DeviceRequest
+  | ExchangeGrant ExchangeRequest
+  deriving stock (Show)
+
+data TokenType = AccessTokenType
+  deriving stock (Eq, Show)
+
+data ExchangeRequest = ExchangeRequest
+  { exchangedSubjectToken :: AccessToken
+  , exchangedActorToken :: Maybe AccessToken
+  , exchangedAudience :: [Audience]
+  , exchangedTargets :: [ResourceIndicator]
+  , exchangedAskedScope :: Maybe Scopes
+  }
   deriving stock (Show)
 
 data DeviceRequest = DeviceRequest
@@ -153,6 +170,12 @@ tokenParams =
   , "refresh_token"
   , "scope"
   , "device_code"
+  , "subject_token"
+  , "subject_token_type"
+  , "actor_token"
+  , "actor_token_type"
+  , "audience"
+  , "requested_token_type"
   ]
 
 invalid :: Text -> Text -> Decoded a
@@ -240,6 +263,8 @@ decodeTokenRequest p =
           "client_credentials" -> ClientCredentialsGrant <$> direct
           "urn:ietf:params:oauth:grant-type:device_code" ->
             DeviceGrant <$> polled
+          "urn:ietf:params:oauth:grant-type:token-exchange" ->
+            ExchangeGrant <$> traded
           other ->
             refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
        )
@@ -251,6 +276,27 @@ decodeTokenRequest p =
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
       <*> pure (map ResourceIndicator (values "resource" p))
+  traded =
+    ExchangeRequest
+      <$> (AccessToken <$> required "subject_token" p)
+      <*> actorToken
+      <*> pure (map Audience (values "audience" p))
+      <*> pure (map ResourceIndicator (values "resource" p))
+      <*> renewedScopes
+      <* tokenTypeOf "subject_token_type" True
+      <* tokenTypeOf "requested_token_type" False
+      <* tokenTypeOf "actor_token_type" (not (null (values "actor_token" p)))
+  actorToken = fmap AccessToken <$> single "actor_token" p
+  tokenTypeOf name demanded =
+    single name p `andThen` \case
+      Nothing ->
+        if demanded
+          then invalid name "missing"
+          else pure AccessTokenType
+      Just "urn:ietf:params:oauth:token-type:access_token" ->
+        pure AccessTokenType
+      Just other ->
+        refuse InvalidRequest name ("unsupported: " <> other)
   polled =
     DeviceRequest
       <$> (DeviceCode <$> required "device_code" p)

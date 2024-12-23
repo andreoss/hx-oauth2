@@ -58,6 +58,7 @@ data CodeStore m = CodeStore
 
 data StoredToken = StoredToken
   { tokenClient :: ClientId
+  , tokenActor :: Maybe ClientId
   , tokenSubject :: Maybe Subject
   , tokenScope :: Scopes
   , tokenResources :: [ResourceIndicator]

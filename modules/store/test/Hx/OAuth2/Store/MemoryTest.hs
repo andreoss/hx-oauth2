@@ -44,6 +44,7 @@ storedToken :: Instant -> StoredToken
 storedToken expiry =
   StoredToken
     { tokenClient = ClientId "web"
+    , tokenActor = Nothing
     , tokenSubject = Just "alice"
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []

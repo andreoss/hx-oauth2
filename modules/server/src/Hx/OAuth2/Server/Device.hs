@@ -129,6 +129,7 @@ poll vault devices lifetimes client request = do
                 Grant
                   { grantFamily = family
                   , grantOwner = deviceClient held
+                  , grantActor = Nothing
                   , grantSubject = Just subject
                   , grantScope = deviceScope held
                   , grantResources = deviceResources held
