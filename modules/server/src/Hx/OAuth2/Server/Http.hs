@@ -20,7 +20,13 @@ import Hx.OAuth2.Core.Client
   )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
-  ( ErrorCode (AccessDenied, InvalidClient, InvalidRequest, UnauthorizedClient)
+  ( ErrorCode
+      ( AccessDenied
+      , InvalidClient
+      , InvalidRequest
+      , TemporarilyUnavailable
+      , UnauthorizedClient
+      )
   , OAuthError (..)
   , describe
   , errorCodeText
@@ -47,7 +53,7 @@ import qualified Hx.OAuth2.Core.Scope as Scope
 import Hx.OAuth2.Core.Time
   ( Instant (..)
   , Lifetimes
-  , MonadClock
+  , MonadClock (..)
   , Seconds (..)
   )
 import Hx.OAuth2.Core.Types
@@ -83,9 +89,18 @@ import Hx.OAuth2.Server.Authorize
   , Refusal (..)
   , authorize
   )
-import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
+import Hx.OAuth2.Server.ClientAuth
+  ( Presented (..)
+  , authenticate
+  , presentedClient
+  )
+import Hx.OAuth2.Server.Consent (Consent (..))
 import Hx.OAuth2.Server.Device (Began (..), begin, poll)
 import Hx.OAuth2.Server.Trade (trade)
+import Hx.OAuth2.Server.Limit
+  ( Allowance (..)
+  , Limiter (..)
+  )
 import Hx.OAuth2.Server.Inspect
   ( Inspection (..)
   , introspect
@@ -112,8 +127,9 @@ data Environment m = Environment
   { environmentClients :: ClientStore m
   , environmentVault :: Vault m
   , environmentLifetimes :: Lifetimes
-  , environmentSubject :: m (Maybe Subject)
+  , environmentConsent :: Consent m
   , environmentDevices :: DeviceStore m
+  , environmentLimiter :: Limiter m
   , environmentIssuer :: Issuer
   }
 
@@ -134,7 +150,7 @@ authorizeHandler environment query =
   case decodeAuthorizationRequest (fromPairs (pairsOf query)) of
     Failure faults -> refuse (toOAuthError faults)
     Success request -> do
-      subject <- environmentSubject environment
+      subject <- presentSubject (environmentConsent environment)
       case subject of
         Nothing -> refuse (describe "no end user" (oauthError AccessDenied))
         Just who -> do
@@ -142,6 +158,7 @@ authorizeHandler environment query =
             authorize
               (environmentClients environment)
               (vaultCodes (environmentVault environment))
+              (environmentConsent environment)
               (environmentLifetimes environment)
               who
               request
@@ -331,8 +348,31 @@ authenticated
   :: (Serving m) => Environment m -> Maybe Text -> Params -> m Client
 authenticated environment header params = do
   presented <- either refuse pure (credentialsOf header params)
+  admitted environment (presentedClient presented)
   outcome <- authenticate (environmentClients environment) presented
   either refuse pure outcome
+
+admitted :: (Serving m) => Environment m -> ClientId -> m ()
+admitted environment (ClientId key) = do
+  current <- now
+  allowance <- admit (environmentLimiter environment) key current
+  case allowance of
+    Allowed -> pure ()
+    TooMany (Seconds after) ->
+      throwError
+        ServerError
+          { errHTTPCode = 429
+          , errReasonPhrase = "too many requests"
+          , errBody = encode (errorResponseOf overAsked)
+          , errHeaders =
+              [ ("Content-Type", "application/json;charset=UTF-8")
+              , ("Cache-Control", "no-store")
+              , ("Retry-After", BC.pack (show after))
+              ]
+          }
+
+overAsked :: OAuthError
+overAsked = describe "asked too often" (oauthError TemporarilyUnavailable)
 
 inspectionOf :: Issuer -> Inspection -> IntrospectionResponse
 inspectionOf (Issuer name) seen =

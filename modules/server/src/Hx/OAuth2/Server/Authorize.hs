@@ -34,6 +34,7 @@ import Hx.OAuth2.Core.Types
   , StateValue
   , Subject
   )
+import Hx.OAuth2.Server.Consent (Consent (..), Decision (..))
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
 import Hx.OAuth2.Store.Ports
   ( ClientStore (..)
@@ -57,11 +58,12 @@ authorize
   :: (MonadClock m, MonadEntropy m)
   => ClientStore m
   -> CodeStore m
+  -> Consent m
   -> Lifetimes
   -> Subject
   -> AuthorizationRequest
   -> m (Either Refusal Granted)
-authorize clients codes lifetimes subject request = do
+authorize clients codes consent lifetimes subject request = do
   found <- findClient clients (requestedClient request)
   case found of
     Nothing -> pure (Left (Direct (fault InvalidClient "unknown client")))
@@ -82,30 +84,36 @@ authorize clients codes lifetimes subject request = do
     | not (Scope.isSubsetOf asked (clientScopes client)) =
         refuse redirect InvalidScope "scope exceeds the registration"
     | otherwise = do
-        current <- now
-        secret <- freshSecret
-        saveCode
-          codes
-          (fingerprintOf secret)
-          StoredCode
-            { codeClient = requestedClient request
-            , codeSubject = subject
-            , codeRedirect = fmap redirectValue requested
-            , codeScope = asked
-            , codeChallenge = requestedChallenge request
-            , codeResources = requestedResources request
-            , codeExpiry = expiresAt current (authorizationCodeTtl lifetimes)
-            }
-        pure
-          ( Right
-              Granted
-                { grantedCode = AuthorizationCode secret
-                , grantedRedirect = redirect
-                , grantedState = state
-                }
-          )
+        decided <- decisionOf consent subject client asked
+        case decided of
+          Refused -> refuse redirect AccessDenied "the end user refused"
+          Agreed agreed -> bind client redirect agreed
    where
     asked =
       if Scope.isEmpty (requestedScope request)
         then clientScopes client
         else requestedScope request
+
+  bind client redirect agreed = do
+    current <- now
+    secret <- freshSecret
+    saveCode
+      codes
+      (fingerprintOf secret)
+      StoredCode
+        { codeClient = clientIdentifier client
+        , codeSubject = subject
+        , codeRedirect = fmap redirectValue requested
+        , codeScope = agreed
+        , codeChallenge = requestedChallenge request
+        , codeResources = requestedResources request
+        , codeExpiry = expiresAt current (authorizationCodeTtl lifetimes)
+        }
+    pure
+      ( Right
+          Granted
+            { grantedCode = AuthorizationCode secret
+            , grantedRedirect = redirect
+            , grantedState = state
+            }
+      )

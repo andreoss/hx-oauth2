@@ -13,7 +13,6 @@ import Hx.OAuth2.Core.Client
   )
 import Hx.OAuth2.Core.Redirect (parseRedirect)
 import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time (defaultLifetimes)
 import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
@@ -29,7 +28,10 @@ import Hx.OAuth2.Http.Wire
   )
 import Hx.OAuth2.Jose.Base64 (encodeBase64)
 import Hx.OAuth2.Jose.Digest (hashSecret)
+import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
+import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
 import Servant (runHandler)
@@ -105,8 +107,9 @@ environment = do
       { environmentClients = clients
       , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
-      , environmentSubject = pure (Just "alice")
+      , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
+      , environmentLimiter = unlimited
       , environmentIssuer = issuer
       }
 
@@ -225,6 +228,7 @@ tests =
         [grantsToTheClientItself, refusesAWiderDirectScope]
     , testGroup "lifecycle" [looksIntoItsOwnToken, withdrawsItsOwnToken]
     , testGroup "metadata" [describesItself, describesOnlyWhatItServes]
+    , testGroup "limit" [refusesTheOverEager]
     , testGroup
         "device"
         [ beginsADeviceGrant
@@ -509,3 +513,19 @@ pollFor manager port code =
     , ("device_code", code)
     , ("client_id", "device")
     ]
+
+refusesTheOverEager :: TestTree
+refusesTheOverEager = testCase "a caller that asks too often is refused" $ do
+  built <- environment
+  limiter <- newFixedWindow 1 (Seconds 60)
+  manager <- newManager defaultManagerSettings
+  testWithApplication
+    (pure (application built{environmentLimiter = limiter}))
+    $ \port -> do
+      _ <- token manager port "s3cret" [("grant_type", "client_credentials")]
+      answer <- token manager port "s3cret" [("grant_type", "client_credentials")]
+      ( answerStatus answer
+        , lookup "retry-after" (answerHeaders answer)
+        , fmap responseError (decode (answerBody answer))
+        )
+        @?= (429, Just "60", Just "temporarily_unavailable")

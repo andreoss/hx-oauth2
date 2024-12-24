@@ -8,6 +8,7 @@ module Hx.OAuth2.Server.Fixture
   , authorizationRequest
   , exchangeRequest
   , redirectOf
+  , agreeable
   ) where
 
 import Data.Text (Text)
@@ -34,6 +35,7 @@ import Hx.OAuth2.Core.Types
   , StateValue (..)
   )
 import Hx.OAuth2.Jose.Digest (challengeOf, hashSecret)
+import Hx.OAuth2.Server.Consent (Consent, permissive)
 
 verifier :: CodeVerifier
 verifier = CodeVerifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -100,3 +102,6 @@ exchangeRequest code =
     , exchangedClient = Just (ClientId "web")
     , exchangedResources = []
     }
+
+agreeable :: (Applicative m) => Consent m
+agreeable = permissive (pure (Just "alice"))

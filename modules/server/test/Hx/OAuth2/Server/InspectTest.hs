@@ -13,7 +13,8 @@ import Hx.OAuth2.Core.Types (ClientId (..), Sensitive (..))
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.Fake (Fake, runFake)
 import Hx.OAuth2.Server.Fixture
-  ( authorizationRequest
+  ( agreeable
+  , authorizationRequest
   , codeOnly
   , confidential
   , exchangeRequest
@@ -38,7 +39,7 @@ holding rest = do
   let vault = Vault codes tokens refresh
   runFake (Instant 1000) $ do
     outcome <-
-      authorize clients codes defaultLifetimes "alice" $
+      authorize clients codes agreeable defaultLifetimes "alice" $
         authorizationRequest (ClientId "web") "read"
     case outcome of
       Left _ -> liftIO (assertFailure "the grant was refused")

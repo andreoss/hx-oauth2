@@ -13,9 +13,11 @@ import Hx.OAuth2.Core.Types
   , StateValue (..)
   )
 import Hx.OAuth2.Server.Authorize
+import Hx.OAuth2.Server.Consent (Consent (..), Decision (..))
 import Hx.OAuth2.Server.Fake (Fake, runFake)
 import Hx.OAuth2.Server.Fixture
-  ( authorizationRequest
+  ( agreeable
+  , authorizationRequest
   , confidential
   , publicClient
   , redirectOf
@@ -34,7 +36,7 @@ run clients request = do
   runFake (Instant 1000) (act store codes)
  where
   act store codes =
-    authorize store codes defaultLifetimes "alice" request
+    authorize store codes agreeable defaultLifetimes "alice" request
       :: Fake (Either Refusal Granted)
 
 refusalOf :: Either Refusal a -> Maybe Refusal
@@ -53,6 +55,8 @@ tests =
     , refusesUnregisteredGrantOnRedirect
     , refusesWiderScopeOnRedirect
     , defaultsToRegisteredScope
+    , refusesWhenTheUserRefuses
+    , narrowsToWhatWasAgreed
     ]
 
 grantsACode :: TestTree
@@ -76,8 +80,8 @@ issuesDistinctCodes = testCase "two grants do not share a code" $ do
   store <- newClientStore [confidential]
   codes <- newCodeStore
   pair <- runFake (Instant 1000) $ do
-    a <- authorize store codes defaultLifetimes "alice" request
-    b <- authorize store codes defaultLifetimes "alice" request
+    a <- authorize store codes agreeable defaultLifetimes "alice" request
+    b <- authorize store codes agreeable defaultLifetimes "alice" request
     pure (codeOf a, codeOf b)
   uncurry (/=) pair @?= True
  where
@@ -118,7 +122,10 @@ defaultsToRegisteredScope :: TestTree
 defaultsToRegisteredScope = testCase "an absent scope takes the registration" $ do
   store <- newClientStore [publicClient]
   codes <- newCodeStore
-  granted <- runFake (Instant 1000) (authorize store codes defaultLifetimes "alice" request)
+  granted <-
+    runFake
+      (Instant 1000)
+      (authorize store codes agreeable defaultLifetimes "alice" request)
   fmap (const ()) granted @?= Right ()
  where
   request =
@@ -136,3 +143,37 @@ codeOfRefusal :: Refusal -> Maybe ErrorCode
 codeOfRefusal = \case
   Direct _ -> Nothing
   ViaRedirect _ _ e -> Just (errorCode e)
+
+refusesWhenTheUserRefuses :: TestTree
+refusesWhenTheUserRefuses = testCase "a refusal is carried on the redirection" $ do
+  store <- newClientStore [confidential]
+  codes <- newCodeStore
+  outcome <-
+    runFake
+      (Instant 1000)
+      (authorize store codes unwilling defaultLifetimes "alice" request)
+  fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
+ where
+  request = authorizationRequest (ClientId "web") "read"
+  unwilling =
+    Consent
+      { presentSubject = pure (Just "alice")
+      , decisionOf = \_ _ _ -> pure Refused
+      }
+
+narrowsToWhatWasAgreed :: TestTree
+narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
+  store <- newClientStore [confidential]
+  codes <- newCodeStore
+  outcome <-
+    runFake
+      (Instant 1000)
+      (authorize store codes sparing defaultLifetimes "alice" request)
+  fmap (const ()) outcome @?= Right ()
+ where
+  request = authorizationRequest (ClientId "web") "read write"
+  sparing =
+    Consent
+      { presentSubject = pure (Just "alice")
+      , decisionOf = \_ _ _ -> pure (Agreed (Scope.fromList ["read"]))
+      }

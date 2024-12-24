@@ -9,7 +9,7 @@ import Hx.OAuth2.Core.Client
   )
 import Hx.OAuth2.Core.Redirect (parseRedirect)
 import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time (defaultLifetimes)
+import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
 import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
@@ -17,7 +17,9 @@ import Hx.OAuth2.Core.Types
   , UserCode (..)
   )
 import Hx.OAuth2.Jose.Digest (hashSecret)
+import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Limit (newFixedWindow)
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Core.Request (Params, paramValue)
 import Hx.OAuth2.Http.Api (Api)
@@ -99,13 +101,15 @@ seeded issuer identifier credential endpoint = do
   tokens <- newTokenStore
   refresh <- newRefreshStore
   devices <- newDeviceStore
+  limiter <- newFixedWindow 120 (Seconds 60)
   pure
     Environment
       { environmentClients = clients
       , environmentVault = Vault codes tokens refresh
       , environmentLifetimes = defaultLifetimes
-      , environmentSubject = pure (Just "alice")
+      , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
+      , environmentLimiter = limiter
       , environmentIssuer = issuer
       }
  where

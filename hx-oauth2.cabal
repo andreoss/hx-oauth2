@@ -110,10 +110,12 @@ library server
   exposed-modules:
     Hx.OAuth2.Server.Authorize
     Hx.OAuth2.Server.ClientAuth
+    Hx.OAuth2.Server.Consent
     Hx.OAuth2.Server.Device
     Hx.OAuth2.Server.Http
     Hx.OAuth2.Server.Inspect
     Hx.OAuth2.Server.Issue
+    Hx.OAuth2.Server.Limit
     Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
     Hx.OAuth2.Server.Trade
@@ -126,8 +128,10 @@ library server
     , hx-oauth2:http
     , hx-oauth2:jose
     , hx-oauth2:store
+    , containers
     , http-types      >=0.12 && <0.13
     , mtl
+    , stm
     , servant-server  >=0.20.3 && <0.21
     , text
 
@@ -199,6 +203,7 @@ test-suite server-test
     Hx.OAuth2.Server.DirectTest
     Hx.OAuth2.Server.Fixture
     Hx.OAuth2.Server.InspectTest
+    Hx.OAuth2.Server.LimitTest
     Hx.OAuth2.Server.RenewTest
     Hx.OAuth2.Server.TokenTest
     Hx.OAuth2.Server.TradeTest
