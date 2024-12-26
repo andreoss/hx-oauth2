@@ -128,6 +128,7 @@ seeded issuer identifier credential endpoint = do
       , clientGrants = [DeviceCodeGrantType, RefreshTokenGrantType]
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = NoAuthentication
+      , clientLifetimes = Nothing
       }
   client =
     Client
@@ -142,4 +143,5 @@ seeded issuer identifier credential endpoint = do
           ]
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = ClientSecretBasic
+      , clientLifetimes = Nothing
       }

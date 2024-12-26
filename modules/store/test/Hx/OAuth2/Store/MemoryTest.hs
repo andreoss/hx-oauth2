@@ -26,6 +26,7 @@ client =
     , clientGrants = [AuthorizationCodeGrantType]
     , clientScopes = Scope.fromList ["read"]
     , clientAuthMethod = NoAuthentication
+    , clientLifetimes = Nothing
     }
 
 storedCode :: Instant -> StoredCode

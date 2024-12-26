@@ -1,10 +1,15 @@
 module Hx.OAuth2.Server.DirectTest (tests) where
 
-import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Client (Client (..), lifetimesFor)
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Request (DirectRequest (..))
 import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
+import Hx.OAuth2.Core.Time
+  ( Instant (..)
+  , Lifetimes (..)
+  , Seconds (..)
+  , defaultLifetimes
+  )
 import Hx.OAuth2.Server.Fake (runFake)
 import Hx.OAuth2.Server.Fixture (confidential, publicClient, vaultOf)
 import Hx.OAuth2.Server.Token
@@ -24,7 +29,7 @@ asking client request = do
   runFake (Instant 1000) $
     grantDirectly
       (vaultOf codes tokens refresh)
-      defaultLifetimes
+      (lifetimesFor defaultLifetimes client)
       client
       request
       :: IO (Either OAuthError Issued)
@@ -43,6 +48,8 @@ tests =
     , refusesAPublicClient
     , issuesNothingToRenewWith
     , carriesNoEndUser
+    , usesTheClientsOwnSpans
+    , fallsBackToTheServerSpans
     ]
 
 issuesAToken :: TestTree
@@ -79,3 +86,18 @@ carriesNoEndUser :: TestTree
 carriesNoEndUser = testCase "the grant names no end user" $ do
   r <- asking confidential plain
   fmap (Scope.isEmpty . issuedScope) r @?= Right False
+
+usesTheClientsOwnSpans :: TestTree
+usesTheClientsOwnSpans = testCase "a client's own spans are used" $ do
+  r <- asking brief plain
+  fmap issuedExpiresIn r @?= Right (Seconds 30)
+ where
+  brief =
+    confidential
+      { clientLifetimes = Just defaultLifetimes{accessTokenTtl = Seconds 30}
+      }
+
+fallsBackToTheServerSpans :: TestTree
+fallsBackToTheServerSpans = testCase "a client without its own takes ours" $ do
+  r <- asking confidential plain
+  fmap issuedExpiresIn r @?= Right (accessTokenTtl defaultLifetimes)

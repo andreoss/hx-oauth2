@@ -9,12 +9,14 @@ module Hx.OAuth2.Core.Client
   , Client (..)
   , isPublic
   , allowsGrant
+  , lifetimesFor
   ) where
 
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Redirect (ValidRedirect)
 import Hx.OAuth2.Core.Scope (Scopes)
+import Hx.OAuth2.Core.Time (Lifetimes)
 import Hx.OAuth2.Core.Types (ClientId)
 
 data GrantType
@@ -65,6 +67,7 @@ data Client = Client
   , clientGrants :: [GrantType]
   , clientScopes :: Scopes
   , clientAuthMethod :: AuthMethod
+  , clientLifetimes :: Maybe Lifetimes
   }
   deriving stock (Show)
 
@@ -73,3 +76,6 @@ isPublic c = clientAuthMethod c == NoAuthentication
 
 allowsGrant :: GrantType -> Client -> Bool
 allowsGrant g c = g `elem` clientGrants c
+
+lifetimesFor :: Lifetimes -> Client -> Lifetimes
+lifetimesFor fallback client = maybe fallback id (clientLifetimes client)

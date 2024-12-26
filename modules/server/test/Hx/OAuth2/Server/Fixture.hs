@@ -67,6 +67,7 @@ confidential =
     , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
+    , clientLifetimes = Nothing
     }
 
 codeOnly :: Client
@@ -85,6 +86,7 @@ publicClient =
     , clientGrants = [AuthorizationCodeGrantType]
     , clientScopes = Scope.fromList ["read"]
     , clientAuthMethod = NoAuthentication
+    , clientLifetimes = Nothing
     }
 
 authorizationRequest :: ClientId -> Text -> AuthorizationRequest

@@ -3,6 +3,7 @@ module Hx.OAuth2.Core.RequestTest (tests) where
 import Data.Either (isRight)
 import qualified Data.List.NonEmpty as NE
 import Data.Text (Text)
+import qualified Data.Text as T
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Request
 import Hx.OAuth2.Core.Scope (renderScopes)
@@ -69,6 +70,9 @@ tests =
         , refusesBadRedirect
         , refusesBadScope
         , accumulatesFaults
+        , refusesARelativeResource
+        , refusesAResourceFragment
+        , refusesAnUndecodableChallenge
         ]
     , testGroup
         "token"
@@ -202,3 +206,24 @@ asError v = case toEither v of
 
 replace :: Text -> Text -> [(Text, Text)] -> [(Text, Text)]
 replace k v = map (\(a, b) -> if a == k then (a, v) else (a, b))
+
+refusesARelativeResource :: TestTree
+refusesARelativeResource = testCase "a relative resource is refused" $
+  faults (decodeAuth (asking "/api")) @?= [(Just "resource", InvalidTarget)]
+
+refusesAResourceFragment :: TestTree
+refusesAResourceFragment = testCase "a resource with a fragment is refused" $
+  faults (decodeAuth (asking "https://api.example/#x"))
+    @?= [(Just "resource", InvalidTarget)]
+
+asking :: Text -> [(Text, Text)]
+asking value =
+  [pair | pair <- goodAuthorization, fst pair /= "resource"]
+    <> [("resource", value)]
+
+refusesAnUndecodableChallenge :: TestTree
+refusesAnUndecodableChallenge = testCase "a challenge that cannot decode is refused" $
+  faults (decodeAuth (replace "code_challenge" undecodable goodAuthorization))
+    @?= [(Just "code_challenge", InvalidRequest)]
+ where
+  undecodable = T.replicate 45 "a"

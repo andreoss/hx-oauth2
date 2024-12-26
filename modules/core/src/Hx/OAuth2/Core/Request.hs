@@ -251,7 +251,7 @@ decodeAuthorizationRequest p =
     required "code_challenge_method" p `andThen` \case
       "S256" -> pure S256
       other -> invalid "code_challenge_method" ("unsupported: " <> other)
-  resources = pure (map ResourceIndicator (values "resource" p))
+  resources = traverse indicator (values "resource" p)
 
 decodeTokenRequest :: Params -> Decoded TokenRequest
 decodeTokenRequest p =
@@ -275,13 +275,13 @@ decodeTokenRequest p =
       <*> (fmap RedirectUri <$> single "redirect_uri" p)
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
-      <*> pure (map ResourceIndicator (values "resource" p))
+      <*> traverse indicator (values "resource" p)
   traded =
     ExchangeRequest
       <$> (AccessToken <$> required "subject_token" p)
       <*> actorToken
       <*> pure (map Audience (values "audience" p))
-      <*> pure (map ResourceIndicator (values "resource" p))
+      <*> traverse indicator (values "resource" p)
       <*> renewedScopes
       <* tokenTypeOf "subject_token_type" True
       <* tokenTypeOf "requested_token_type" False
@@ -304,13 +304,13 @@ decodeTokenRequest p =
   direct =
     DirectRequest
       <$> renewedScopes
-      <*> pure (map ResourceIndicator (values "resource" p))
+      <*> traverse indicator (values "resource" p)
   renewal =
     RefreshRequest
       <$> (RefreshToken <$> required "refresh_token" p)
       <*> renewedScopes
       <*> (fmap ClientId <$> single "client_id" p)
-      <*> pure (map ResourceIndicator (values "resource" p))
+      <*> traverse indicator (values "resource" p)
   renewedScopes =
     single "scope" p `andThen` \case
       Nothing -> pure Nothing
@@ -323,9 +323,31 @@ decodeTokenRequest p =
         then pure (CodeVerifier raw)
         else invalid "code_verifier" "not a proof key verifier"
 
+indicator :: Text -> Decoded ResourceIndicator
+indicator raw
+  | isResource raw = pure (ResourceIndicator raw)
+  | otherwise = refuse InvalidTarget "resource" "not a resource indicator"
+
+isResource :: Text -> Bool
+isResource raw =
+  not (T.null scheme)
+    && T.isInfixOf ":" raw
+    && not (T.any (== '#') raw)
+    && T.all plain scheme
+ where
+  scheme = T.takeWhile (/= ':') raw
+  plain c =
+    (c >= 'a' && c <= 'z')
+      || (c >= 'A' && c <= 'Z')
+      || (c >= '0' && c <= '9')
+      || c `elem` ("+-." :: String)
+
 isChallenge :: Text -> Bool
 isChallenge t =
-  T.length t >= 43 && T.length t <= 128 && T.all unreserved t
+  T.length t >= 43
+    && T.length t <= 128
+    && T.length t `mod` 4 /= 1
+    && T.all unreserved t
  where
   unreserved c =
     (c >= 'A' && c <= 'Z')
@@ -398,7 +420,7 @@ decodeDeviceAuthorization p =
   known deviceAuthorizationParams p
     *> ( DeviceAuthorizationRequest
           <$> asked
-          <*> pure (map ResourceIndicator (values "resource" p))
+          <*> traverse indicator (values "resource" p)
        )
  where
   asked =

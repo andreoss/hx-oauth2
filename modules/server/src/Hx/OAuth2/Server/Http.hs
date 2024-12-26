@@ -17,6 +17,7 @@ import Hx.OAuth2.Core.Client
   , allowsGrant
   , authMethodText
   , grantTypeText
+  , lifetimesFor
   )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error
@@ -194,6 +195,7 @@ tokenHandler environment header params = do
       unless (allowsGrant (grantOf grant) client) $
         refuse
           (describe "grant not registered" (oauthError UnauthorizedClient))
+      let lifetimes = lifetimesFor (environmentLifetimes environment) client
       outcome <- case grant of
         AuthorizationCodeGrant request ->
           exchange vault lifetimes client request
@@ -209,7 +211,6 @@ tokenHandler environment header params = do
         )
  where
   vault = environmentVault environment
-  lifetimes = environmentLifetimes environment
 
 claimedClient :: TokenRequest -> Maybe ClientId
 claimedClient = \case
