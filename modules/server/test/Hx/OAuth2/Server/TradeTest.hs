@@ -19,6 +19,7 @@ import Hx.OAuth2.Server.Fake (Fake, runFake)
 import Hx.OAuth2.Server.Fixture
   ( agreeable
   , authorizationRequest
+  , vaultOf
   , confidential
   , exchangeRequest
   )
@@ -48,7 +49,7 @@ holding rest = do
   codes <- newCodeStore
   tokens <- newTokenStore
   refresh <- newRefreshStore
-  let vault = Vault codes tokens refresh
+  let vault = vaultOf codes tokens refresh
   runFake (Instant 1000) $ do
     outcome <-
       authorize clients codes agreeable defaultLifetimes "alice" $

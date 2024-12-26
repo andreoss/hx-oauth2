@@ -20,6 +20,10 @@ import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Limit (newFixedWindow)
+import Hx.OAuth2.Jose.Keys (keySetOf)
+import Hx.OAuth2.Jose.Sign (generateSigningKey)
+import Hx.OAuth2.Server.Mint (signed)
+import Jose.Jwa (JwsAlg (..))
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Core.Request (Params, paramValue)
 import Hx.OAuth2.Http.Api (Api)
@@ -102,14 +106,17 @@ seeded issuer identifier credential endpoint = do
   refresh <- newRefreshStore
   devices <- newDeviceStore
   limiter <- newFixedWindow 120 (Seconds 60)
+  key <- generateSigningKey 256 "development" RS256
+  let keys = keySetOf [key]
   pure
     Environment
       { environmentClients = clients
-      , environmentVault = Vault codes tokens refresh
+      , environmentVault = Vault codes tokens refresh (signed key) issuer
       , environmentLifetimes = defaultLifetimes
       , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
       , environmentLimiter = limiter
+      , environmentKeys = keys
       , environmentIssuer = issuer
       }
  where

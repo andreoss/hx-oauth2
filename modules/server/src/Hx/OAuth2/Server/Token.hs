@@ -39,15 +39,18 @@ import Hx.OAuth2.Core.Time
   )
 import Hx.OAuth2.Core.Types
   ( AccessToken (..)
-  , ClientId
+  , ClientId (..)
   , FamilyId (..)
   , RefreshToken (..)
   , ResourceIndicator
+  , Issuer
+  , Jti (..)
   , Sensitive (..)
-  , Subject
+  , Subject (..)
   )
 import Hx.OAuth2.Jose.Digest (challengeOf)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
+import Hx.OAuth2.Server.Mint (Claims (..), Minter (..))
 import Hx.OAuth2.Store.Ports
   ( CodeOutcome (..)
   , CodeStore (..)
@@ -63,6 +66,8 @@ data Vault m = Vault
   { vaultCodes :: CodeStore m
   , vaultTokens :: TokenStore m
   , vaultRefresh :: RefreshStore m
+  , vaultMinter :: Minter m
+  , vaultIssuer :: Issuer
   }
 
 data Issued = Issued
@@ -220,7 +225,23 @@ issue
   -> Grant
   -> m Issued
 issue vault lifetimes current grant = do
-  secret <- freshSecret
+  identifier <- freshSecret
+  minted <-
+    mintAccess
+      (vaultMinter vault)
+      Claims
+        { claimIssuer = vaultIssuer vault
+        , claimSubject =
+            maybe (subjectOfClient (grantOwner grant)) id (grantSubject grant)
+        , claimAudience = grantResources grant
+        , claimClient = grantOwner grant
+        , claimActor = grantActor grant
+        , claimScope = grantScope grant
+        , claimIssuedAt = current
+        , claimExpiry = expiresAt current (accessTokenTtl lifetimes)
+        , claimIdentifier = Jti identifier
+        }
+  secret <- either (const freshSecret) pure minted
   let digest = fingerprintOf secret
   saveToken
     (vaultTokens vault)
@@ -261,3 +282,6 @@ issue vault lifetimes current grant = do
 
 unbound :: OAuthError
 unbound = describe "resource is not bound" (oauthError InvalidTarget)
+
+subjectOfClient :: ClientId -> Subject
+subjectOfClient (ClientId name) = Subject name

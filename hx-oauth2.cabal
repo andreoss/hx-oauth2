@@ -62,12 +62,16 @@ library jose
     Hx.OAuth2.Jose.Base64
     Hx.OAuth2.Jose.Digest
     Hx.OAuth2.Jose.Entropy
+    Hx.OAuth2.Jose.Keys
+    Hx.OAuth2.Jose.Sign
 
   build-depends:
     , base
     , base64-bytestring >=1.2  && <1.3
     , bytestring
+    , aeson
     , crypton           >=0.34 && <2
+    , jose-jwt          >=0.11 && <0.12
     , hx-oauth2:core
     , ram               >=0.22 && <0.23
     , text
@@ -93,6 +97,7 @@ library http
   exposed-modules:
     Hx.OAuth2.Http.Api
     Hx.OAuth2.Http.Form
+    Hx.OAuth2.Http.Media
     Hx.OAuth2.Http.Wire
 
   build-depends:
@@ -100,6 +105,7 @@ library http
     , base
     , hx-oauth2:core
     , http-api-data   >=0.6 && <0.7
+    , http-media      >=0.8 && <0.9
     , servant         >=0.20.3 && <0.21
     , text
 
@@ -116,6 +122,7 @@ library server
     Hx.OAuth2.Server.Inspect
     Hx.OAuth2.Server.Issue
     Hx.OAuth2.Server.Limit
+    Hx.OAuth2.Server.Mint
     Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
     Hx.OAuth2.Server.Trade
@@ -165,12 +172,15 @@ test-suite jose-test
   other-modules:
     Hx.OAuth2.Jose.Base64Test
     Hx.OAuth2.Jose.DigestTest
+    Hx.OAuth2.Jose.SignTest
 
   build-depends:
+    , aeson
     , base
     , bytestring
     , hx-oauth2:core
     , hx-oauth2:jose
+    , jose-jwt
     , tasty
     , tasty-hunit
     , tasty-quickcheck
@@ -238,6 +248,7 @@ test-suite http-test
     , hx-oauth2:store
     , http-client       >=0.7 && <0.8
     , http-types
+    , jose-jwt
     , servant-server
     , tasty
     , tasty-hunit
@@ -257,6 +268,7 @@ executable hx-oauth2-dev
     , hx-oauth2:jose
     , hx-oauth2:server
     , hx-oauth2:store
+    , jose-jwt
     , servant-server
     , text
     , warp

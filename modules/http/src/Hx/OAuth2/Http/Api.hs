@@ -5,12 +5,14 @@ module Hx.OAuth2.Http.Api
   , IntrospectEndpoint
   , RevokeEndpoint
   , DeviceEndpoint
+  , KeysEndpoint
   , MetadataEndpoint
   , Redirected
   , Issued'
   , Inspected
   , Withdrawn
   , Begun
+  , Published
   , Described
   , api
   ) where
@@ -18,7 +20,9 @@ module Hx.OAuth2.Http.Api
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Hx.OAuth2.Core.Request (Params)
+import Data.Aeson (Value)
 import Hx.OAuth2.Http.Form ()
+import Hx.OAuth2.Http.Media (JwkSetJson)
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse
   , IntrospectionResponse
@@ -59,6 +63,9 @@ type Begun =
      ]
     DeviceResponse
 
+type Published =
+  Headers '[Header "Cache-Control" Text] Value
+
 type Described =
   Headers '[Header "Cache-Control" Text] Metadata
 
@@ -91,6 +98,9 @@ type DeviceEndpoint =
     :> ReqBody '[FormUrlEncoded] Params
     :> Verb 'POST 200 '[JSON] Begun
 
+type KeysEndpoint =
+  "jwks" :> Verb 'GET 200 '[JwkSetJson] Published
+
 type MetadataEndpoint =
   ".well-known"
     :> "oauth-authorization-server"
@@ -102,6 +112,7 @@ type Api =
     :<|> IntrospectEndpoint
     :<|> RevokeEndpoint
     :<|> DeviceEndpoint
+    :<|> KeysEndpoint
     :<|> MetadataEndpoint
 
 api :: Proxy Api

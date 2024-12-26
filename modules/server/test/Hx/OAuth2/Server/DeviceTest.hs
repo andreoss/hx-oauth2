@@ -15,7 +15,7 @@ import Hx.OAuth2.Core.Types
   )
 import Hx.OAuth2.Server.Device
 import Hx.OAuth2.Server.Fake (Fake, runFake, setNow)
-import Hx.OAuth2.Server.Fixture (codeOnly, confidential)
+import Hx.OAuth2.Server.Fixture (codeOnly, confidential, vaultOf)
 import Hx.OAuth2.Server.Token (Issued (..), Vault (..))
 import Hx.OAuth2.Store.Memory
   ( newCodeStore
@@ -40,7 +40,7 @@ begun rest = do
   tokens <- newTokenStore
   refresh <- newRefreshStore
   devices <- newDeviceStore
-  let vault = Vault codes tokens refresh
+  let vault = vaultOf codes tokens refresh
   runFake (Instant 1000) $ do
     outcome <-
       begin devices defaultLifetimes capable $

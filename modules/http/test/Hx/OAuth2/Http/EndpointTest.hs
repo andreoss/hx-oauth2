@@ -1,6 +1,10 @@
 module Hx.OAuth2.Http.EndpointTest (tests) where
 
-import Data.Aeson (decode)
+import Data.Aeson (Value (..), decode, decodeStrict)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Foldable (toList)
+import Hx.OAuth2.Jose.Base64 (decodeBase64Url, encodeBase64)
 import qualified Data.CaseInsensitive as CI
 import qualified Data.ByteString.Lazy as BL
 import Data.Text (Text)
@@ -26,12 +30,14 @@ import Hx.OAuth2.Http.Wire
   , Metadata (..)
   , TokenResponse (..)
   )
-import Hx.OAuth2.Jose.Base64 (encodeBase64)
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
 import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
+import Hx.OAuth2.Jose.Sign (generateSigningKey)
+import Hx.OAuth2.Server.Mint (signed)
+import Jose.Jwa (JwsAlg (..))
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
 import Servant (runHandler)
@@ -55,7 +61,8 @@ import Network.HTTP.Client
   )
 import Network.HTTP.Types (statusCode)
 import Network.Wai.Handler.Warp (Port, testWithApplication)
-import Test.Tasty (TestTree, testGroup)
+import Hx.OAuth2.Jose.Keys (SigningKey, keySetOf)
+import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
 verifier :: Text
@@ -95,8 +102,8 @@ appliance =
     , clientAuthMethod = NoAuthentication
     }
 
-environment :: IO (Environment App)
-environment = do
+environment :: SigningKey -> IO (Environment App)
+environment key = do
   clients <- newClientStore [registered, appliance]
   codes <- newCodeStore
   tokens <- newTokenStore
@@ -105,20 +112,22 @@ environment = do
   pure
     Environment
       { environmentClients = clients
-      , environmentVault = Vault codes tokens refresh
+      , environmentVault = Vault codes tokens refresh (signed key) issuer
       , environmentLifetimes = defaultLifetimes
       , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
       , environmentLimiter = unlimited
+      , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       }
 
-withServer :: (Manager -> Port -> IO a) -> IO a
-withServer use = withServed (\_ manager port -> use manager port)
+withServer :: IO SigningKey -> (Manager -> Port -> IO a) -> IO a
+withServer key use = withServed key (\_ manager port -> use manager port)
 
-withServed :: (Environment App -> Manager -> Port -> IO a) -> IO a
-withServed use = do
-  built <- environment
+withServed
+  :: IO SigningKey -> (Environment App -> Manager -> Port -> IO a) -> IO a
+withServed key use = do
+  built <- environment =<< key
   manager <- newManager defaultManagerSettings
   testWithApplication (pure (application built)) (use built manager)
 
@@ -195,8 +204,8 @@ exchangeFields code =
   ]
 
 grantThen
-  :: (Manager -> Port -> Text -> IO a) -> IO a
-grantThen use = withServer $ \manager port -> do
+  :: IO SigningKey -> (Manager -> Port -> Text -> IO a) -> IO a
+grantThen key use = withServer key $ \manager port -> do
   granted <- authorize manager port ""
   case parameter "code" granted of
     Nothing -> assertFailure "the authorization answer carried no code"
@@ -204,74 +213,83 @@ grantThen use = withServer $ \manager port -> do
 
 tests :: TestTree
 tests =
-  testGroup
-    "endpoints"
+  withResource (generateSigningKey 256 "test" RS256) (const (pure ())) $ \key ->
+    testGroup
+      "endpoints"
     [ testGroup
         "authorize"
-        [ redirectsWithACode
-        , carriesTheState
-        , refusesAnUnknownParameter
-        , refusesThePlainMethod
-        , refusesAnotherEndpoint
+        [ redirectsWithACode key
+        , carriesTheState key
+        , refusesAnUnknownParameter key
+        , refusesThePlainMethod key
+        , refusesAnotherEndpoint key
         ]
     , testGroup
         "token"
-        [ issuesABearerToken
-        , keepsCredentialsOutOfCaches
-        , refusesAReplay
-        , refusesAWrongVerifier
-        , refusesAWrongSecret
+        [ issuesABearerToken key
+        , keepsCredentialsOutOfCaches key
+        , refusesAReplay key
+        , refusesAWrongVerifier key
+        , refusesAWrongSecret key
         ]
-    , testGroup "renewal" [renewsTheGrant, refusesASpentRenewal]
+    , testGroup "renewal" [renewsTheGrant key, refusesASpentRenewal key]
     , testGroup
         "direct"
-        [grantsToTheClientItself, refusesAWiderDirectScope]
-    , testGroup "lifecycle" [looksIntoItsOwnToken, withdrawsItsOwnToken]
-    , testGroup "metadata" [describesItself, describesOnlyWhatItServes]
-    , testGroup "limit" [refusesTheOverEager]
+        [grantsToTheClientItself key, refusesAWiderDirectScope key]
+    , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
+    , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
+    , testGroup "limit" [refusesTheOverEager key]
+    , testGroup
+        "profile"
+        [ signsTheAccessToken key
+        , boundsTheAudience key
+        , publishesTheKeySet key
+        , namesTheSigningKey key
+        , servesWhatItAdvertises key
+        ]
     , testGroup
         "device"
-        [ beginsADeviceGrant
-        , withholdsWhileUndecided
-        , issuesOnceApproved
+        [ beginsADeviceGrant key
+        , withholdsWhileUndecided key
+        , issuesOnceApproved key
         ]
     ]
 
-redirectsWithACode :: TestTree
-redirectsWithACode = testCase "consent redirects with a code" $
-  withServer $ \manager port -> do
+redirectsWithACode :: IO SigningKey -> TestTree
+redirectsWithACode key = testCase "consent redirects with a code" $
+  withServer key $ \manager port -> do
     answer <- authorize manager port ""
     (answerStatus answer, fmap T.null (parameter "code" answer))
       @?= (302, Just False)
 
-carriesTheState :: TestTree
-carriesTheState = testCase "the state is carried back" $
-  withServer $ \manager port -> do
+carriesTheState :: IO SigningKey -> TestTree
+carriesTheState key = testCase "the state is carried back" $
+  withServer key $ \manager port -> do
     answer <- authorize manager port ""
     parameter "state" answer @?= Just "xyz"
 
-refusesAnUnknownParameter :: TestTree
-refusesAnUnknownParameter = testCase "an unknown parameter is refused" $
-  withServer $ \manager port -> do
+refusesAnUnknownParameter :: IO SigningKey -> TestTree
+refusesAnUnknownParameter key = testCase "an unknown parameter is refused" $
+  withServer key $ \manager port -> do
     answer <- authorize manager port "&surprise=1"
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_request")
 
-refusesThePlainMethod :: TestTree
-refusesThePlainMethod = testCase "the plain challenge method is refused" $
-  withServer $ \manager port -> do
+refusesThePlainMethod :: IO SigningKey -> TestTree
+refusesThePlainMethod key = testCase "the plain challenge method is refused" $
+  withServer key $ \manager port -> do
     answer <- authorize manager port "&code_challenge_method=plain"
     answerStatus answer @?= 400
 
-refusesAnotherEndpoint :: TestTree
-refusesAnotherEndpoint = testCase "an unregistered endpoint is refused" $
-  withServer $ \manager port -> do
+refusesAnotherEndpoint :: IO SigningKey -> TestTree
+refusesAnotherEndpoint key = testCase "an unregistered endpoint is refused" $
+  withServer key $ \manager port -> do
     answer <- authorize manager port "&redirect_uri=https%3A%2F%2Fevil.example"
     answerStatus answer @?= 400
 
-issuesABearerToken :: TestTree
-issuesABearerToken = testCase "a code becomes a bearer token" $
-  grantThen $ \manager port code -> do
+issuesABearerToken :: IO SigningKey -> TestTree
+issuesABearerToken key = testCase "a code becomes a bearer token" $
+  grantThen key $ \manager port code -> do
     answer <- token manager port "s3cret" (exchangeFields code)
     let issued = decode (answerBody answer)
     ( answerStatus answer
@@ -280,23 +298,23 @@ issuesABearerToken = testCase "a code becomes a bearer token" $
       )
       @?= (200, Just "Bearer", Just (Just "read"))
 
-keepsCredentialsOutOfCaches :: TestTree
-keepsCredentialsOutOfCaches = testCase "a token answer is never stored" $
-  grantThen $ \manager port code -> do
+keepsCredentialsOutOfCaches :: IO SigningKey -> TestTree
+keepsCredentialsOutOfCaches key = testCase "a token answer is never stored" $
+  grantThen key $ \manager port code -> do
     answer <- token manager port "s3cret" (exchangeFields code)
     lookup "cache-control" (answerHeaders answer) @?= Just "no-store"
 
-refusesAReplay :: TestTree
-refusesAReplay = testCase "a replayed code is refused" $
-  grantThen $ \manager port code -> do
+refusesAReplay :: IO SigningKey -> TestTree
+refusesAReplay key = testCase "a replayed code is refused" $
+  grantThen key $ \manager port code -> do
     _ <- token manager port "s3cret" (exchangeFields code)
     answer <- token manager port "s3cret" (exchangeFields code)
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_grant")
 
-refusesAWrongVerifier :: TestTree
-refusesAWrongVerifier = testCase "another verifier is refused" $
-  grantThen $ \manager port code -> do
+refusesAWrongVerifier :: IO SigningKey -> TestTree
+refusesAWrongVerifier key = testCase "another verifier is refused" $
+  grantThen key $ \manager port code -> do
     answer <- token manager port "s3cret" (wrong code)
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_grant")
@@ -306,9 +324,9 @@ refusesAWrongVerifier = testCase "another verifier is refused" $
     | (k, v) <- exchangeFields code
     ]
 
-refusesAWrongSecret :: TestTree
-refusesAWrongSecret = testCase "a wrong secret is refused" $
-  grantThen $ \manager port code -> do
+refusesAWrongSecret :: IO SigningKey -> TestTree
+refusesAWrongSecret key = testCase "a wrong secret is refused" $
+  grantThen key $ \manager port code -> do
     answer <- token manager port "wrong" (exchangeFields code)
     ( answerStatus answer
       , fmap responseError (decode (answerBody answer))
@@ -327,9 +345,9 @@ held manager port code = do
         , maybe "" id (responseRefreshToken issued)
         )
 
-renewsTheGrant :: TestTree
-renewsTheGrant = testCase "a renewal answers with a new token" $
-  grantThen $ \manager port code -> do
+renewsTheGrant :: IO SigningKey -> TestTree
+renewsTheGrant key = testCase "a renewal answers with a new token" $
+  grantThen key $ \manager port code -> do
     (access, renewal) <- held manager port code
     answer <-
       token
@@ -344,9 +362,9 @@ renewsTheGrant = testCase "a renewal answers with a new token" $
       )
       @?= (200, Just True, Just True)
 
-refusesASpentRenewal :: TestTree
-refusesASpentRenewal = testCase "a spent renewal is refused" $
-  grantThen $ \manager port code -> do
+refusesASpentRenewal :: IO SigningKey -> TestTree
+refusesASpentRenewal key = testCase "a spent renewal is refused" $
+  grantThen key $ \manager port code -> do
     (_, renewal) <- held manager port code
     let fields =
           [("grant_type", "refresh_token"), ("refresh_token", renewal)]
@@ -355,18 +373,18 @@ refusesASpentRenewal = testCase "a spent renewal is refused" $
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_grant")
 
-looksIntoItsOwnToken :: TestTree
-looksIntoItsOwnToken = testCase "a client looks into its own token" $
-  grantThen $ \manager port code -> do
+looksIntoItsOwnToken :: IO SigningKey -> TestTree
+looksIntoItsOwnToken key = testCase "a client looks into its own token" $
+  grantThen key $ \manager port code -> do
     (access, _) <- held manager port code
     answer <- post manager "/introspect" port "s3cret" [("token", access)]
     let seen = decode (answerBody answer)
     (answerStatus answer, fmap introspectedActive seen)
       @?= (200, Just True)
 
-withdrawsItsOwnToken :: TestTree
-withdrawsItsOwnToken = testCase "a withdrawn token stops being active" $
-  grantThen $ \manager port code -> do
+withdrawsItsOwnToken :: IO SigningKey -> TestTree
+withdrawsItsOwnToken key = testCase "a withdrawn token stops being active" $
+  grantThen key $ \manager port code -> do
     (access, _) <- held manager port code
     withdrawal <- post manager "/revoke" port "s3cret" [("token", access)]
     answer <- post manager "/introspect" port "s3cret" [("token", access)]
@@ -375,9 +393,9 @@ withdrawsItsOwnToken = testCase "a withdrawn token stops being active" $
       )
       @?= (200, Just False)
 
-describesItself :: TestTree
-describesItself = testCase "the server describes itself" $
-  withServer $ \manager port -> do
+describesItself :: IO SigningKey -> TestTree
+describesItself key = testCase "the server describes itself" $
+  withServer key $ \manager port -> do
     request <-
       parseRequest
         ( "http://127.0.0.1:"
@@ -392,9 +410,9 @@ describesItself = testCase "the server describes itself" $
       )
       @?= (200, Just "http://127.0.0.1", Just ["S256"])
 
-describesOnlyWhatItServes :: TestTree
-describesOnlyWhatItServes = testCase "what is described is what is served" $
-  withServer $ \manager port -> do
+describesOnlyWhatItServes :: IO SigningKey -> TestTree
+describesOnlyWhatItServes key = testCase "what is described is what is served" $
+  withServer key $ \manager port -> do
     request <-
       parseRequest
         ( "http://127.0.0.1:"
@@ -416,9 +434,9 @@ describesOnlyWhatItServes = testCase "what is described is what is served" $
     ]
   suffixOf issuer' = maybe "" id . T.stripPrefix issuer'
 
-grantsToTheClientItself :: TestTree
-grantsToTheClientItself = testCase "a client may ask on its own behalf" $
-  withServer $ \manager port -> do
+grantsToTheClientItself :: IO SigningKey -> TestTree
+grantsToTheClientItself key = testCase "a client may ask on its own behalf" $
+  withServer key $ \manager port -> do
     answer <-
       token
         manager
@@ -432,9 +450,9 @@ grantsToTheClientItself = testCase "a client may ask on its own behalf" $
       )
       @?= (200, Just (Just "read"), Just Nothing)
 
-refusesAWiderDirectScope :: TestTree
-refusesAWiderDirectScope = testCase "a wider scope is refused" $
-  withServer $ \manager port -> do
+refusesAWiderDirectScope :: IO SigningKey -> TestTree
+refusesAWiderDirectScope key = testCase "a wider scope is refused" $
+  withServer key $ \manager port -> do
     answer <-
       token
         manager
@@ -455,9 +473,9 @@ plainPost manager path port fields = do
       )
       manager
 
-beginsADeviceGrant :: TestTree
-beginsADeviceGrant = testCase "a device is given something to show" $
-  withServer $ \manager port -> do
+beginsADeviceGrant :: IO SigningKey -> TestTree
+beginsADeviceGrant key = testCase "a device is given something to show" $
+  withServer key $ \manager port -> do
     answer <-
       plainPost manager "/device_authorization" port [("client_id", "device")]
     let begun = decode (answerBody answer)
@@ -467,9 +485,9 @@ beginsADeviceGrant = testCase "a device is given something to show" $
       )
       @?= (200, Just 9, Just 5)
 
-withholdsWhileUndecided :: TestTree
-withholdsWhileUndecided = testCase "an undecided grant is withheld" $
-  withServer $ \manager port -> do
+withholdsWhileUndecided :: IO SigningKey -> TestTree
+withholdsWhileUndecided key = testCase "an undecided grant is withheld" $
+  withServer key $ \manager port -> do
     begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
     case decode (answerBody begun) of
       Nothing -> assertFailure "the device answer did not decode"
@@ -478,9 +496,9 @@ withholdsWhileUndecided = testCase "an undecided grant is withheld" $
         (answerStatus answer, fmap responseError (decode (answerBody answer)))
           @?= (400, Just "authorization_pending")
 
-issuesOnceApproved :: TestTree
-issuesOnceApproved = testCase "an approved grant becomes a token" $
-  withServed $ \built manager port -> do
+issuesOnceApproved :: IO SigningKey -> TestTree
+issuesOnceApproved key = testCase "an approved grant becomes a token" $
+  withServed key $ \built manager port -> do
     begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
     case decode (answerBody begun) of
       Nothing -> assertFailure "the device answer did not decode"
@@ -514,9 +532,9 @@ pollFor manager port code =
     , ("client_id", "device")
     ]
 
-refusesTheOverEager :: TestTree
-refusesTheOverEager = testCase "a caller that asks too often is refused" $ do
-  built <- environment
+refusesTheOverEager :: IO SigningKey -> TestTree
+refusesTheOverEager key = testCase "a caller that asks too often is refused" $ do
+  built <- environment =<< key
   limiter <- newFixedWindow 1 (Seconds 60)
   manager <- newManager defaultManagerSettings
   testWithApplication
@@ -529,3 +547,86 @@ refusesTheOverEager = testCase "a caller that asks too often is refused" $ do
         , fmap responseError (decode (answerBody answer))
         )
         @?= (429, Just "60", Just "temporarily_unavailable")
+
+partsOf :: Text -> Maybe (Value, Value)
+partsOf compact = case T.splitOn "." compact of
+  [header, payload, _] -> do
+    described <- either (const Nothing) Just (decodeBase64Url header)
+    claimed <- either (const Nothing) Just (decodeBase64Url payload)
+    (,) <$> decodeStrict described <*> decodeStrict claimed
+  _ -> Nothing
+
+member :: Text -> Value -> Maybe Value
+member name (Object members) = KeyMap.lookup (Key.fromText name) members
+member _ _ = Nothing
+
+signsTheAccessToken :: IO SigningKey -> TestTree
+signsTheAccessToken key = testCase "the access token is a signed token" $
+  grantThen key $ \manager port code -> do
+    (access, _) <- held manager port code
+    case partsOf access of
+      Nothing -> assertFailure "the token is not a compact signature"
+      Just (header, claims) ->
+        ( member "typ" header
+          , member "alg" header
+          , member "iss" claims
+          , member "client_id" claims
+          )
+          @?= ( Just (String "at+jwt")
+              , Just (String "RS256")
+              , Just (String "http://127.0.0.1")
+              , Just (String "web")
+              )
+
+boundsTheAudience :: IO SigningKey -> TestTree
+boundsTheAudience key = testCase "the token always names an audience" $
+  grantThen key $ \manager port code -> do
+    (access, _) <- held manager port code
+    fmap (member "aud" . snd) (partsOf access)
+      @?= Just (Just (Array (pure (String "http://127.0.0.1"))))
+
+publishesTheKeySet :: IO SigningKey -> TestTree
+publishesTheKeySet key = testCase "the key set is served as such" $
+  withServer key $ \manager port -> do
+    answer <- get' manager port "/jwks"
+    ( answerStatus answer
+      , lookup "content-type" (answerHeaders answer)
+      , fmap (fmap length . keysOf) (decode (answerBody answer))
+      )
+      @?= (200, Just "application/jwk-set+json", Just (Just 1))
+ where
+  keysOf document = case member "keys" document of
+    Just (Array entries) -> Just (toList entries)
+    _ -> Nothing
+
+namesTheSigningKey :: IO SigningKey -> TestTree
+namesTheSigningKey key = testCase "the set holds the key that signed" $
+  grantThen key $ \manager port code -> do
+    (access, _) <- held manager port code
+    answer <- get' manager port "/jwks"
+    let published = decode (answerBody answer) >>= firstKey
+        signedBy = fmap (member "kid" . fst) (partsOf access)
+    (signedBy, fmap (member "kid") published) @?= (Just (Just (String "test")), Just (Just (String "test")))
+ where
+  firstKey document = case member "keys" document of
+    Just (Array entries) -> case toList entries of
+      first' : _ -> Just first'
+      [] -> Nothing
+    _ -> Nothing
+
+servesWhatItAdvertises :: IO SigningKey -> TestTree
+servesWhatItAdvertises key = testCase "the advertised key set is the served one" $
+  withServer key $ \manager port -> do
+    described <- get' manager port "/.well-known/oauth-authorization-server"
+    case decode (answerBody described) of
+      Nothing -> assertFailure "the document did not decode"
+      Just document -> do
+        let advertised = metadataKeysUri document
+            path = T.drop (T.length (metadataIssuer document)) advertised
+        answer <- get' manager port (T.unpack path)
+        answerStatus answer @?= 200
+
+get' :: Manager -> Port -> String -> IO Answer
+get' manager port path = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf <$> httpLbs request manager

@@ -9,6 +9,8 @@ module Hx.OAuth2.Server.Fixture
   , exchangeRequest
   , redirectOf
   , agreeable
+  , testIssuer
+  , vaultOf
   ) where
 
 import Data.Text (Text)
@@ -31,11 +33,16 @@ import Hx.OAuth2.Core.Types
   , ClientSecret (..)
   , CodeChallenge (..)
   , CodeVerifier (..)
+  , Issuer (..)
   , RedirectUri (..)
   , StateValue (..)
   )
 import Hx.OAuth2.Jose.Digest (challengeOf, hashSecret)
+import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Server.Consent (Consent, permissive)
+import Hx.OAuth2.Server.Mint (opaque)
+import Hx.OAuth2.Server.Token (Vault (..))
+import Hx.OAuth2.Store.Ports (CodeStore, RefreshStore, TokenStore)
 
 verifier :: CodeVerifier
 verifier = CodeVerifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -105,3 +112,14 @@ exchangeRequest code =
 
 agreeable :: (Applicative m) => Consent m
 agreeable = permissive (pure (Just "alice"))
+
+testIssuer :: Issuer
+testIssuer = Issuer "https://issuer.example"
+
+vaultOf
+  :: (MonadEntropy m)
+  => CodeStore m
+  -> TokenStore m
+  -> RefreshStore m
+  -> Vault m
+vaultOf codes tokens refresh = Vault codes tokens refresh opaque testIssuer

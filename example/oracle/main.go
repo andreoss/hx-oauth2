@@ -58,6 +58,11 @@ func main() {
 	}
 	report("token issued")
 
+	if err := verifyToken(base, token.AccessToken); err != nil {
+		fail("profile", err)
+	}
+	report("token verified under the published keys")
+
 	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(verifier)); err == nil {
 		fail("replay", fmt.Errorf("a spent code was accepted"))
 	}

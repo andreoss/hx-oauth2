@@ -6,7 +6,7 @@ import Hx.OAuth2.Core.Request (DirectRequest (..))
 import qualified Hx.OAuth2.Core.Scope as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
 import Hx.OAuth2.Server.Fake (runFake)
-import Hx.OAuth2.Server.Fixture (confidential, publicClient)
+import Hx.OAuth2.Server.Fixture (confidential, publicClient, vaultOf)
 import Hx.OAuth2.Server.Token
 import Hx.OAuth2.Store.Memory
   ( newCodeStore
@@ -22,7 +22,11 @@ asking client request = do
   tokens <- newTokenStore
   refresh <- newRefreshStore
   runFake (Instant 1000) $
-    grantDirectly (Vault codes tokens refresh) defaultLifetimes client request
+    grantDirectly
+      (vaultOf codes tokens refresh)
+      defaultLifetimes
+      client
+      request
       :: IO (Either OAuthError Issued)
 
 plain :: DirectRequest

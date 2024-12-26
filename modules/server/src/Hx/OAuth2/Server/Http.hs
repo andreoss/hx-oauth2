@@ -73,6 +73,7 @@ import Hx.OAuth2.Http.Api
   , Described
   , Inspected
   , Issued'
+  , Published
   , Redirected
   , Withdrawn
   )
@@ -84,6 +85,7 @@ import Hx.OAuth2.Http.Wire
   , errorResponseOf
   )
 import Hx.OAuth2.Jose.Base64 (decodeBase64)
+import Hx.OAuth2.Jose.Keys (KeySet, renderKeySet)
 import Hx.OAuth2.Server.Authorize
   ( Granted (..)
   , Refusal (..)
@@ -130,6 +132,7 @@ data Environment m = Environment
   , environmentConsent :: Consent m
   , environmentDevices :: DeviceStore m
   , environmentLimiter :: Limiter m
+  , environmentKeys :: KeySet
   , environmentIssuer :: Issuer
   }
 
@@ -143,6 +146,7 @@ handlers environment =
     :<|> introspectHandler environment
     :<|> revokeHandler environment
     :<|> deviceHandler environment
+    :<|> keysHandler environment
     :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
@@ -344,6 +348,14 @@ metadataHandler environment =
  where
   issuer = environmentIssuer environment
 
+keysHandler :: (Serving m) => Environment m -> m Published
+keysHandler environment =
+  pure
+    ( addHeader
+        "public, max-age=3600"
+        (renderKeySet (environmentKeys environment))
+    )
+
 authenticated
   :: (Serving m) => Environment m -> Maybe Text -> Params -> m Client
 authenticated environment header params = do
@@ -400,6 +412,7 @@ describedBy (Issuer name) =
     , metadataIntrospectionEndpoint = name <> "/introspect"
     , metadataRevocationEndpoint = name <> "/revoke"
     , metadataDeviceEndpoint = name <> "/device_authorization"
+    , metadataKeysUri = name <> "/jwks"
     , metadataResponseTypes = ["code"]
     , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]

@@ -135,6 +135,7 @@ data Metadata = Metadata
   , metadataIntrospectionEndpoint :: Text
   , metadataRevocationEndpoint :: Text
   , metadataDeviceEndpoint :: Text
+  , metadataKeysUri :: Text
   , metadataResponseTypes :: [Text]
   , metadataGrantTypes :: [Text]
   , metadataAuthMethods :: [Text]
@@ -152,6 +153,7 @@ instance ToJSON Metadata where
       , "introspection_endpoint" .= metadataIntrospectionEndpoint m
       , "revocation_endpoint" .= metadataRevocationEndpoint m
       , "device_authorization_endpoint" .= metadataDeviceEndpoint m
+      , "jwks_uri" .= metadataKeysUri m
       , "response_types_supported" .= metadataResponseTypes m
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
@@ -168,6 +170,7 @@ instance FromJSON Metadata where
       <*> o .: "introspection_endpoint"
       <*> o .: "revocation_endpoint"
       <*> o .: "device_authorization_endpoint"
+      <*> o .: "jwks_uri"
       <*> o .: "response_types_supported"
       <*> o .: "grant_types_supported"
       <*> o .: "token_endpoint_auth_methods_supported"
