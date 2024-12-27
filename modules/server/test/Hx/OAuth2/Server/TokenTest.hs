@@ -58,7 +58,7 @@ exchangeWith
   -> IO (Either OAuthError Issued)
 exchangeWith client alter =
   flow $ \granted vault ->
-    exchange vault defaultLifetimes client $
+    exchange vault defaultLifetimes client Nothing $
       alter (exchangeRequest (grantedCode granted))
 
 tests :: TestTree
@@ -91,16 +91,16 @@ refusesASecondUse :: TestTree
 refusesASecondUse = testCase "a code is not exchanged twice" $ do
   r <- flow $ \granted vault -> do
     let request = exchangeRequest (grantedCode granted)
-    _ <- exchange vault defaultLifetimes confidential request
-    exchange vault defaultLifetimes confidential request
+    _ <- exchange vault defaultLifetimes confidential Nothing request
+    exchange vault defaultLifetimes confidential Nothing request
   fmap errorCode (asError r) @?= Just InvalidGrant
 
 revokesWhatAReplayIssued :: TestTree
 revokesWhatAReplayIssued = testCase "a replay revokes what the code issued" $ do
   alive <- flow $ \granted vault -> do
     let request = exchangeRequest (grantedCode granted)
-    first <- exchange vault defaultLifetimes confidential request
-    _ <- exchange vault defaultLifetimes confidential request
+    first <- exchange vault defaultLifetimes confidential Nothing request
+    _ <- exchange vault defaultLifetimes confidential Nothing request
     case first of
       Left _ -> pure Nothing
       Right issued ->
@@ -140,14 +140,14 @@ refusesAnExpiredCode :: TestTree
 refusesAnExpiredCode = testCase "a code past its deadline is refused" $ do
   r <- flow $ \granted vault -> do
     setNow (Instant 5000)
-    exchange vault defaultLifetimes confidential $
+    exchange vault defaultLifetimes confidential Nothing $
       exchangeRequest (grantedCode granted)
   fmap errorCode (asError r) @?= Just InvalidGrant
 
 refusesAnUnknownCode :: TestTree
 refusesAnUnknownCode = testCase "a code never issued is refused" $ do
   r <- flow $ \_ vault ->
-    exchange vault defaultLifetimes confidential $
+    exchange vault defaultLifetimes confidential Nothing $
       exchangeRequest (AuthorizationCode "never-issued")
   fmap errorCode (asError r) @?= Just InvalidGrant
 

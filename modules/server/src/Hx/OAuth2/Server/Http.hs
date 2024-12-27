@@ -99,6 +99,11 @@ import Hx.OAuth2.Server.ClientAuth
   )
 import Hx.OAuth2.Server.Consent (Consent (..))
 import Hx.OAuth2.Server.Device (Began (..), begin, poll)
+import Hx.OAuth2.Server.Dpop
+  ( Proof (..)
+  , ReplayCache
+  , checkProof
+  )
 import Hx.OAuth2.Server.Trade (trade)
 import Hx.OAuth2.Server.Limit
   ( Allowance (..)
@@ -134,6 +139,7 @@ data Environment m = Environment
   , environmentDevices :: DeviceStore m
   , environmentLimiter :: Limiter m
   , environmentKeys :: KeySet
+  , environmentProofs :: ReplayCache m
   , environmentIssuer :: Issuer
   }
 
@@ -181,9 +187,15 @@ authorizeHandler environment query =
                 )
 
 tokenHandler
-  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Issued'
-tokenHandler environment header params = do
+  :: (Serving m)
+  => Environment m
+  -> Maybe Text
+  -> Maybe Text
+  -> Params
+  -> m Issued'
+tokenHandler environment header proof params = do
   client <- authenticated environment header params
+  binding <- bound environment proof
   case decodeTokenRequest params of
     Failure faults -> refuse (toOAuthError faults)
     Success grant -> do
@@ -198,7 +210,7 @@ tokenHandler environment header params = do
       let lifetimes = lifetimesFor (environmentLifetimes environment) client
       outcome <- case grant of
         AuthorizationCodeGrant request ->
-          exchange vault lifetimes client request
+          exchange vault lifetimes client binding request
         RefreshGrant request -> renew vault lifetimes client request
         ClientCredentialsGrant request ->
           grantDirectly vault lifetimes client request
@@ -228,11 +240,27 @@ grantOf = \case
   DeviceGrant _ -> DeviceCodeGrantType
   ExchangeGrant _ -> TokenExchangeGrantType
 
+bound :: (Serving m) => Environment m -> Maybe Text -> m (Maybe Text)
+bound _ Nothing = pure Nothing
+bound environment (Just compact) = do
+  outcome <-
+    checkProof
+      (environmentProofs environment)
+      (environmentLifetimes environment)
+      "POST"
+      (named (environmentIssuer environment) <> "/token")
+      compact
+  proof <- either refuse pure outcome
+  pure (Just (proofThumbprint proof))
+ where
+  named (Issuer name) = name
+
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =
   TokenResponse
     { responseAccessToken = reveal (issuedAccessToken issued)
-    , responseTokenType = "Bearer"
+    , responseTokenType =
+        maybe "Bearer" (const "DPoP") (issuedBinding issued)
     , responseExpiresIn = case issuedExpiresIn issued of Seconds n -> n
     , responseRefreshToken = fmap reveal (issuedRefreshToken issued)
     , responseIssuedTokenType = issuedKind issued

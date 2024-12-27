@@ -58,7 +58,7 @@ holding rest = do
       Left _ -> liftIO (assertFailure "the grant was refused")
       Right g -> do
         issued <-
-          exchange vault defaultLifetimes confidential $
+          exchange vault defaultLifetimes confidential Nothing $
             (exchangeRequest (grantedCode g)){exchangedClient = Nothing}
         case issued of
           Left _ -> liftIO (assertFailure "the exchange was refused")

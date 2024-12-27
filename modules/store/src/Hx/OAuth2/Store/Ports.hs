@@ -14,6 +14,7 @@ module Hx.OAuth2.Store.Ports
   , DeviceStore (..)
   ) where
 
+import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant, Seconds)
@@ -62,6 +63,7 @@ data StoredToken = StoredToken
   , tokenSubject :: Maybe Subject
   , tokenScope :: Scopes
   , tokenResources :: [ResourceIndicator]
+  , tokenConfirmation :: Maybe Text
   , tokenExpiry :: Instant
   }
   deriving stock (Eq, Show)

@@ -69,6 +69,7 @@ trade vault lifetimes client request = do
                     , grantResources =
                         if null targets then tokenResources held else targets
                     , grantRenewable = False
+                    , grantConfirmation = Nothing
                     }
               pure (Right granted{issuedKind = issuedType})
  where

@@ -74,6 +74,7 @@ data Issued = Issued
   { issuedAccessToken :: AccessToken
   , issuedRefreshToken :: Maybe RefreshToken
   , issuedKind :: Maybe Text
+  , issuedBinding :: Maybe Text
   , issuedExpiresIn :: Seconds
   , issuedScope :: Scopes
   }
@@ -87,9 +88,10 @@ exchange
   => Vault m
   -> Lifetimes
   -> Client
+  -> Maybe Text
   -> AuthorizationCodeRequest
   -> m (Either OAuthError Issued)
-exchange vault lifetimes client request = do
+exchange vault lifetimes client binding request = do
   current <- now
   outcome <- consumeCode (vaultCodes vault) fingerprint current
   case outcome of
@@ -121,6 +123,7 @@ exchange vault lifetimes client request = do
                 , grantScope = codeScope code
                 , grantResources = codeResources code
                 , grantRenewable = allowsGrant RefreshTokenGrantType client
+                , grantConfirmation = binding
                 }
           recordIssued
             (vaultCodes vault)
@@ -163,6 +166,7 @@ renew vault lifetimes client request = do
                 , grantScope = asked
                 , grantResources = refreshResources held
                 , grantRenewable = True
+                , grantConfirmation = Nothing
                 }
      where
       asked = maybe (refreshScope held) id (renewedScope request)
@@ -181,6 +185,7 @@ data Grant = Grant
   , grantScope :: Scopes
   , grantResources :: [ResourceIndicator]
   , grantRenewable :: Bool
+  , grantConfirmation :: Maybe Text
   }
 
 grantDirectly
@@ -211,6 +216,7 @@ grantDirectly vault lifetimes client request
             , grantScope = asked
             , grantResources = directResources request
             , grantRenewable = False
+            , grantConfirmation = Nothing
             }
  where
   asked = maybe (clientScopes client) id (directScope request)
@@ -240,6 +246,7 @@ issue vault lifetimes current grant = do
         , claimIssuedAt = current
         , claimExpiry = expiresAt current (accessTokenTtl lifetimes)
         , claimIdentifier = Jti identifier
+        , claimConfirmation = grantConfirmation grant
         }
   secret <- either (const freshSecret) pure minted
   let digest = fingerprintOf secret
@@ -252,6 +259,7 @@ issue vault lifetimes current grant = do
       , tokenSubject = grantSubject grant
       , tokenScope = grantScope grant
       , tokenResources = grantResources grant
+      , tokenConfirmation = grantConfirmation grant
       , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
       }
   attachAccess (vaultRefresh vault) (grantFamily grant) digest
@@ -276,6 +284,7 @@ issue vault lifetimes current grant = do
       { issuedAccessToken = AccessToken secret
       , issuedRefreshToken = successor
       , issuedKind = Nothing
+      , issuedBinding = grantConfirmation grant
       , issuedExpiresIn = accessTokenTtl lifetimes
       , issuedScope = grantScope grant
       }

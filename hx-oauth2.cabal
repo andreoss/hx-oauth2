@@ -64,6 +64,7 @@ library jose
     Hx.OAuth2.Jose.Entropy
     Hx.OAuth2.Jose.Keys
     Hx.OAuth2.Jose.Sign
+    Hx.OAuth2.Jose.Thumbprint
 
   build-depends:
     , base
@@ -89,6 +90,7 @@ library store
     , containers
     , hx-oauth2:core
     , stm              >=2.5 && <2.6
+    , text
 
 library http
   import:         lang
@@ -118,6 +120,7 @@ library server
     Hx.OAuth2.Server.ClientAuth
     Hx.OAuth2.Server.Consent
     Hx.OAuth2.Server.Device
+    Hx.OAuth2.Server.Dpop
     Hx.OAuth2.Server.Http
     Hx.OAuth2.Server.Inspect
     Hx.OAuth2.Server.Issue
@@ -211,6 +214,7 @@ test-suite server-test
     Hx.OAuth2.Server.Fake
     Hx.OAuth2.Server.DeviceTest
     Hx.OAuth2.Server.DirectTest
+    Hx.OAuth2.Server.DpopTest
     Hx.OAuth2.Server.Fixture
     Hx.OAuth2.Server.InspectTest
     Hx.OAuth2.Server.LimitTest
@@ -219,12 +223,14 @@ test-suite server-test
     Hx.OAuth2.Server.TradeTest
 
   build-depends:
+    , aeson
     , base
     , bytestring
     , hx-oauth2:core
     , hx-oauth2:jose
     , hx-oauth2:server
     , hx-oauth2:store
+    , jose-jwt
     , tasty
     , tasty-hunit
     , text
@@ -253,6 +259,7 @@ test-suite http-test
     , tasty
     , tasty-hunit
     , text
+    , time
     , warp              >=3.4 && <3.5
 
   ghc-options:    -threaded -rtsopts "-with-rtsopts=-N"

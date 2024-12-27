@@ -134,6 +134,7 @@ poll vault devices lifetimes client request = do
                   , grantScope = deviceScope held
                   , grantResources = deviceResources held
                   , grantRenewable = allowsGrant RefreshTokenGrantType client
+                  , grantConfirmation = Nothing
                   }
           _ -> pure (Left (fault InvalidGrant "the grant is not usable"))
  where

@@ -49,6 +49,7 @@ storedToken expiry =
     , tokenSubject = Just "alice"
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []
+    , tokenConfirmation = Nothing
     , tokenExpiry = expiry
     }
 

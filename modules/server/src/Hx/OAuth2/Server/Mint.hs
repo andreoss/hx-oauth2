@@ -33,6 +33,7 @@ data Claims = Claims
   , claimIssuedAt :: Instant
   , claimExpiry :: Instant
   , claimIdentifier :: Jti
+  , claimConfirmation :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -61,6 +62,9 @@ claimsOf claims =
         <> ["scope" .= Scope.renderScopes (claimScope claims) | hasScope]
         <> [ "act" .= object ["sub" .= clientName actor]
            | Just actor <- [claimActor claims]
+           ]
+        <> [ "cnf" .= object ["jkt" .= bound]
+           | Just bound <- [claimConfirmation claims]
            ]
     )
  where

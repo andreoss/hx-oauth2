@@ -19,6 +19,7 @@ import Hx.OAuth2.Core.Types
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Limit (newFixedWindow)
 import Hx.OAuth2.Jose.Keys (keySetOf)
 import Hx.OAuth2.Jose.Sign (generateSigningKey)
@@ -108,6 +109,7 @@ seeded issuer identifier credential endpoint = do
   limiter <- newFixedWindow 120 (Seconds 60)
   key <- generateSigningKey 256 "development" RS256
   let keys = keySetOf [key]
+  proofs <- newReplayCache (Seconds 300)
   pure
     Environment
       { environmentClients = clients
@@ -116,6 +118,7 @@ seeded issuer identifier credential endpoint = do
       , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
       , environmentLimiter = limiter
+      , environmentProofs = proofs
       , environmentKeys = keys
       , environmentIssuer = issuer
       }

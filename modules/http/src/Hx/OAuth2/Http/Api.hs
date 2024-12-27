@@ -77,6 +77,7 @@ type AuthorizeEndpoint =
 type TokenEndpoint =
   "token"
     :> Header "Authorization" Text
+    :> Header "DPoP" Text
     :> ReqBody '[FormUrlEncoded] Params
     :> Verb 'POST 200 '[JSON] Issued'
 

@@ -1,10 +1,12 @@
 module Hx.OAuth2.Http.EndpointTest (tests) where
 
-import Data.Aeson (Value (..), decode, decodeStrict)
+import Data.Aeson (Value (..), decode, decodeStrict, object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (toList)
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import Hx.OAuth2.Jose.Base64 (decodeBase64Url, encodeBase64)
+import qualified Data.ByteString.Char8 as BC
 import qualified Data.CaseInsensitive as CI
 import qualified Data.ByteString.Lazy as BL
 import Data.Text (Text)
@@ -34,8 +36,8 @@ import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
+import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
-import Hx.OAuth2.Jose.Sign (generateSigningKey)
 import Hx.OAuth2.Server.Mint (signed)
 import Jose.Jwa (JwsAlg (..))
 import Hx.OAuth2.Server.Token (Vault (..))
@@ -61,7 +63,8 @@ import Network.HTTP.Client
   )
 import Network.HTTP.Types (statusCode)
 import Network.Wai.Handler.Warp (Port, testWithApplication)
-import Hx.OAuth2.Jose.Keys (SigningKey, keySetOf)
+import Hx.OAuth2.Jose.Keys (SigningKey, keySetOf, publishedKey)
+import Hx.OAuth2.Jose.Sign (generateSigningKey, signCompactWith)
 import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -111,6 +114,7 @@ environment key = do
   tokens <- newTokenStore
   refresh <- newRefreshStore
   devices <- newDeviceStore
+  proofs <- newReplayCache (Seconds 300)
   pure
     Environment
       { environmentClients = clients
@@ -119,6 +123,7 @@ environment key = do
       , environmentConsent = permissive (pure (Just "alice"))
       , environmentDevices = devices
       , environmentLimiter = unlimited
+      , environmentProofs = proofs
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       }
@@ -157,7 +162,17 @@ token :: Manager -> Port -> Text -> [(Text, Text)] -> IO Answer
 token = flip post "/token"
 
 post :: Manager -> String -> Port -> Text -> [(Text, Text)] -> IO Answer
-post manager path port secret fields = do
+post manager path port secret = postWith manager path port secret []
+
+postWith
+  :: Manager
+  -> String
+  -> Port
+  -> Text
+  -> [(CI BC.ByteString, BC.ByteString)]
+  -> [(Text, Text)]
+  -> IO Answer
+postWith manager path port secret extra fields = do
   request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
   let carried =
         urlEncodedBody
@@ -165,7 +180,7 @@ post manager path port secret fields = do
           request
   answerOf
     <$> httpLbs
-      carried{requestHeaders = basic : requestHeaders carried}
+      carried{requestHeaders = basic : extra <> requestHeaders carried}
       manager
  where
   basic =
@@ -249,6 +264,9 @@ tests =
         , namesTheSigningKey key
         , servesWhatItAdvertises key
         ]
+    , testGroup
+        "possession"
+        [bindsTheTokenToAProof key, refusesAReplayedProof key]
     , testGroup
         "device"
         [ beginsADeviceGrant key
@@ -632,3 +650,49 @@ get' :: Manager -> Port -> String -> IO Answer
 get' manager port path = do
   request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
   answerOf <$> httpLbs request manager
+
+proofFor :: SigningKey -> Int -> Text -> Text
+proofFor key issued identifier =
+  case signCompactWith key "dpop+jwt" ["jwk" .= publishedKey key] claims of
+    Left _ -> ""
+    Right compact -> compact
+ where
+  claims =
+    object
+      [ "jti" .= identifier
+      , "htm" .= ("POST" :: Text)
+      , "htu" .= ("http://127.0.0.1/token" :: Text)
+      , "iat" .= issued
+      ]
+
+bindsTheTokenToAProof :: IO SigningKey -> TestTree
+bindsTheTokenToAProof key = testCase "a proof binds the token to its key" $
+  grantThen key $ \manager port code -> do
+    held' <- key
+    at <- truncate <$> getPOSIXTime
+    answer <-
+      postWith
+        manager
+        "/token"
+        port
+        "s3cret"
+        [("DPoP", TE.encodeUtf8 (proofFor held' at "endpoint-one"))]
+        (exchangeFields code)
+    let issued = decode (answerBody answer)
+        bound = issued >>= partsOf . responseAccessToken >>= member "cnf" . snd
+    ( answerStatus answer
+      , fmap responseTokenType issued
+      , fmap (const ()) bound
+      )
+      @?= (200, Just "DPoP", Just ())
+
+refusesAReplayedProof :: IO SigningKey -> TestTree
+refusesAReplayedProof key = testCase "a proof is not accepted twice" $
+  grantThen key $ \manager port code -> do
+    held' <- key
+    at <- truncate <$> getPOSIXTime
+    let proof = [("DPoP", TE.encodeUtf8 (proofFor held' at "endpoint-two"))]
+    _ <- postWith manager "/token" port "s3cret" proof (exchangeFields code)
+    answer <- postWith manager "/token" port "s3cret" proof (exchangeFields code)
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_dpop_proof")
