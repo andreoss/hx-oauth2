@@ -94,7 +94,7 @@ checkProof cache lifetimes method target compact = do
   refused detail = describe detail (oauthError InvalidDpopProof)
   parsed current = do
     key <- header compact
-    claims <- first' (verifyWithKey key "dpop+jwt" compact)
+    claims <- first' (verifyWithKey key (Just "dpop+jwt") compact)
     thumbprint <- first' (thumbprintOfValue key)
     method' <- claim claims "htm"
     target' <- claim claims "htu"

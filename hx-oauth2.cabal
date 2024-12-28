@@ -47,6 +47,7 @@ library core
     Hx.OAuth2.Core.Validation
 
   build-depends:
+    , aeson       >=2.1  && <2.3
     , base        >=4.19 && <5
     , bytestring  >=0.11 && <0.13
     , containers  >=0.6  && <0.9
@@ -209,6 +210,7 @@ test-suite server-test
   hs-source-dirs: modules/server/test
   main-is:        Main.hs
   other-modules:
+    Hx.OAuth2.Server.AssertionTest
     Hx.OAuth2.Server.AuthorizeTest
     Hx.OAuth2.Server.ClientAuthTest
     Hx.OAuth2.Server.Fake

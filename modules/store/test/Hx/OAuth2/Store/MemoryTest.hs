@@ -27,6 +27,8 @@ client =
     , clientScopes = Scope.fromList ["read"]
     , clientAuthMethod = NoAuthentication
     , clientLifetimes = Nothing
+    , clientKeys = []
+    , clientSharedSecret = Nothing
     }
 
 storedCode :: Instant -> StoredCode

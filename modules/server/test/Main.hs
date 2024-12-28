@@ -1,5 +1,6 @@
 module Main (main) where
 
+import qualified Hx.OAuth2.Server.AssertionTest as AssertionTest
 import qualified Hx.OAuth2.Server.AuthorizeTest as AuthorizeTest
 import qualified Hx.OAuth2.Server.ClientAuthTest as ClientAuthTest
 import qualified Hx.OAuth2.Server.DeviceTest as DeviceTest
@@ -27,5 +28,6 @@ main =
         , TradeTest.tests
         , LimitTest.tests
         , DpopTest.tests
+        , AssertionTest.tests
         ]
     )

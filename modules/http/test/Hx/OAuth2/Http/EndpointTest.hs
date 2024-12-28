@@ -88,6 +88,8 @@ registered =
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
     , clientLifetimes = Nothing
+    , clientKeys = []
+    , clientSharedSecret = Nothing
     }
  where
   endpoint = parseRedirect "https://client.example/cb"
@@ -105,6 +107,8 @@ appliance =
     , clientScopes = Scope.fromList ["read"]
     , clientAuthMethod = NoAuthentication
     , clientLifetimes = Nothing
+    , clientKeys = []
+    , clientSharedSecret = Nothing
     }
 
 environment :: SigningKey -> IO (Environment App)

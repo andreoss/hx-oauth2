@@ -68,6 +68,8 @@ confidential =
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = ClientSecretBasic
     , clientLifetimes = Nothing
+    , clientKeys = []
+    , clientSharedSecret = Nothing
     }
 
 codeOnly :: Client
@@ -87,6 +89,8 @@ publicClient =
     , clientScopes = Scope.fromList ["read"]
     , clientAuthMethod = NoAuthentication
     , clientLifetimes = Nothing
+    , clientKeys = []
+    , clientSharedSecret = Nothing
     }
 
 authorizationRequest :: ClientId -> Text -> AuthorizationRequest

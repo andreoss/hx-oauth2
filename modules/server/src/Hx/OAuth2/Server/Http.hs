@@ -6,7 +6,6 @@ module Hx.OAuth2.Server.Http
 
 import Control.Monad (unless)
 import Control.Monad.Error.Class (MonadError (..))
-import Data.Aeson (encode)
 import qualified Data.ByteString.Char8 as BC
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -85,7 +84,9 @@ import Hx.OAuth2.Http.Wire
   , TokenResponse (..)
   , errorResponseOf
   )
-import Hx.OAuth2.Jose.Base64 (decodeBase64)
+import Data.Aeson (Value (..), decodeStrict, encode)
+import qualified Data.Aeson.KeyMap as KeyMap
+import Hx.OAuth2.Jose.Base64 (decodeBase64, decodeBase64Url)
 import Hx.OAuth2.Jose.Keys (KeySet, renderKeySet)
 import Hx.OAuth2.Server.Authorize
   ( Granted (..)
@@ -271,7 +272,28 @@ tokenResponseOf issued =
     }
 
 credentialsOf :: Maybe Text -> Params -> Either OAuthError Presented
-credentialsOf header params =
+credentialsOf header params = case paramValue "client_assertion" params of
+  Just assertion -> case paramValue "client_assertion_type" params of
+    Just "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" ->
+      case claimedIssuer assertion of
+        Nothing -> Left (malformed "the assertion names no client")
+        Just cid -> Right (PresentedAssertion cid assertion)
+    _ -> Left (malformed "the assertion type is not supported")
+  Nothing -> plainCredentials header params
+
+claimedIssuer :: Text -> Maybe ClientId
+claimedIssuer assertion = case T.splitOn "." assertion of
+  _ : payload : _ -> case decodeBase64Url payload of
+    Right raw -> case decodeStrict raw of
+      Just (Object members) -> case KeyMap.lookup "iss" members of
+        Just (String value) -> Just (ClientId value)
+        _ -> Nothing
+      _ -> Nothing
+    Left _ -> Nothing
+  _ -> Nothing
+
+plainCredentials :: Maybe Text -> Params -> Either OAuthError Presented
+plainCredentials header params =
   case (basicOf header, paramValue "client_secret" params) of
     (Just _, Just _) -> Left (malformed "two authentication mechanisms")
     (Just (Left e), Nothing) -> Left e
@@ -390,7 +412,12 @@ authenticated
 authenticated environment header params = do
   presented <- either refuse pure (credentialsOf header params)
   admitted environment (presentedClient presented)
-  outcome <- authenticate (environmentClients environment) presented
+  outcome <-
+    authenticate
+      (environmentClients environment)
+      (environmentProofs environment)
+      (environmentIssuer environment)
+      presented
   either refuse pure outcome
 
 admitted :: (Serving m) => Environment m -> ClientId -> m ()

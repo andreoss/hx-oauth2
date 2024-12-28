@@ -4,7 +4,15 @@ import Hx.OAuth2.Core.Client (clientIdentifier)
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
 import Hx.OAuth2.Server.ClientAuth
-import Hx.OAuth2.Server.Fixture (confidential, publicClient, secret)
+import Hx.OAuth2.Core.Time (Instant (..))
+import Hx.OAuth2.Server.Dpop (newReplayCache)
+import Hx.OAuth2.Server.Fake (runFake)
+import Hx.OAuth2.Server.Fixture
+  ( confidential
+  , publicClient
+  , secret
+  , testIssuer
+  )
 import Hx.OAuth2.Store.Memory (newClientStore)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -12,7 +20,9 @@ import Test.Tasty.HUnit (testCase, (@?=))
 accepted :: Presented -> IO (Either OAuthError ClientId)
 accepted presented = do
   store <- newClientStore [confidential, publicClient]
-  fmap clientIdentifier <$> authenticate store presented
+  cache <- newReplayCache 300
+  runFake (Instant 1000) $
+    fmap clientIdentifier <$> authenticate store cache testIssuer presented
 
 refusal :: Presented -> IO (Maybe OAuthError)
 refusal = fmap (either Just (const Nothing)) . accepted

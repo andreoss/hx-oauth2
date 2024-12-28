@@ -132,6 +132,8 @@ seeded issuer identifier credential endpoint = do
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = NoAuthentication
       , clientLifetimes = Nothing
+      , clientKeys = []
+      , clientSharedSecret = Nothing
       }
   client =
     Client
@@ -147,4 +149,6 @@ seeded issuer identifier credential endpoint = do
       , clientScopes = Scope.fromList ["read", "write"]
       , clientAuthMethod = ClientSecretBasic
       , clientLifetimes = Nothing
+      , clientKeys = []
+      , clientSharedSecret = Nothing
       }

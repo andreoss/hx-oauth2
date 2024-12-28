@@ -12,12 +12,13 @@ module Hx.OAuth2.Core.Client
   , lifetimesFor
   ) where
 
+import Data.Aeson (Value)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Redirect (ValidRedirect)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Lifetimes)
-import Hx.OAuth2.Core.Types (ClientId)
+import Hx.OAuth2.Core.Types (ClientId, ClientSecret)
 
 data GrantType
   = AuthorizationCodeGrantType
@@ -42,6 +43,8 @@ grantTypeFromText t =
 data AuthMethod
   = ClientSecretBasic
   | ClientSecretPost
+  | PrivateKeyJwt
+  | ClientSecretJwt
   | NoAuthentication
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
@@ -49,6 +52,8 @@ authMethodText :: AuthMethod -> Text
 authMethodText = \case
   ClientSecretBasic -> "client_secret_basic"
   ClientSecretPost -> "client_secret_post"
+  PrivateKeyJwt -> "private_key_jwt"
+  ClientSecretJwt -> "client_secret_jwt"
   NoAuthentication -> "none"
 
 authMethodFromText :: Text -> Maybe AuthMethod
@@ -68,6 +73,8 @@ data Client = Client
   , clientScopes :: Scopes
   , clientAuthMethod :: AuthMethod
   , clientLifetimes :: Maybe Lifetimes
+  , clientKeys :: [Value]
+  , clientSharedSecret :: Maybe ClientSecret
   }
   deriving stock (Show)
 
