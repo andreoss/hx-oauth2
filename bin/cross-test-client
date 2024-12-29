@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+address=${REFERENCE_ADDRESS:-127.0.0.1:19096}
+base="http://${address}"
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+cabal build exe:hx-oauth2-interop >/dev/null
+driver=$(cabal list-bin exe:hx-oauth2-interop)
+
+cd "$root/example/reference-server"
+GOFLAGS=-mod=mod go build -o reference-server . >/dev/null
+REFERENCE_ADDRESS="$address" ./reference-server >/dev/null 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+
+waited=0
+until curl -s -o /dev/null --max-time 1 "${base}/token"; do
+  waited=$((waited + 1))
+  if [ "$waited" -gt 100 ]; then
+    echo "cross-test-client: the server did not come up"
+    exit 1
+  fi
+  sleep 0.1
+done
+
+REFERENCE_BASE="$base" "$driver"

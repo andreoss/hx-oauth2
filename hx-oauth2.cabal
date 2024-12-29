@@ -328,3 +328,18 @@ test-suite client-test
     , warp
 
   ghc-options:    -threaded -rtsopts "-with-rtsopts=-N"
+
+executable hx-oauth2-interop
+  import:         lang
+  hs-source-dirs: example/interop
+  main-is:        Main.hs
+  build-depends:
+    , base
+    , hx-oauth2:client
+    , hx-oauth2:core
+    , hx-oauth2:http
+    , http-client
+    , http-types
+    , text
+
+  ghc-options:    -threaded -rtsopts
