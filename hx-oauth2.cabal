@@ -242,6 +242,7 @@ test-suite server-test
     Hx.OAuth2.Server.Fixture
     Hx.OAuth2.Server.InspectTest
     Hx.OAuth2.Server.LimitTest
+    Hx.OAuth2.Server.RegisterTest
     Hx.OAuth2.Server.RenewTest
     Hx.OAuth2.Server.TokenTest
     Hx.OAuth2.Server.TradeTest

@@ -8,6 +8,7 @@ import qualified Hx.OAuth2.Server.DirectTest as DirectTest
 import qualified Hx.OAuth2.Server.DpopTest as DpopTest
 import qualified Hx.OAuth2.Server.InspectTest as InspectTest
 import qualified Hx.OAuth2.Server.LimitTest as LimitTest
+import qualified Hx.OAuth2.Server.RegisterTest as RegisterTest
 import qualified Hx.OAuth2.Server.RenewTest as RenewTest
 import qualified Hx.OAuth2.Server.TokenTest as TokenTest
 import qualified Hx.OAuth2.Server.TradeTest as TradeTest
@@ -29,5 +30,6 @@ main =
         , LimitTest.tests
         , DpopTest.tests
         , AssertionTest.tests
+        , RegisterTest.tests
         ]
     )
