@@ -147,6 +147,7 @@ library server
     Hx.OAuth2.Server.Issue
     Hx.OAuth2.Server.Limit
     Hx.OAuth2.Server.Mint
+    Hx.OAuth2.Server.Register
     Hx.OAuth2.Server.Runtime
     Hx.OAuth2.Server.Token
     Hx.OAuth2.Server.Trade
@@ -181,6 +182,7 @@ test-suite core-test
     Hx.OAuth2.Core.ValidationTest
 
   build-depends:
+    , aeson
     , base
     , hx-oauth2:core
     , tasty            >=1.4 && <1.6

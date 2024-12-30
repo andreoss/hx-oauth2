@@ -1,5 +1,6 @@
 module Hx.OAuth2.Core.RequestTest (tests) where
 
+import Data.Aeson (object, (.=))
 import Data.Either (isRight)
 import qualified Data.List.NonEmpty as NE
 import Data.Text (Text)
@@ -82,7 +83,23 @@ tests =
         , refusesMissingCode
         ]
     , testGroup "mapping" [firstFaultDecidesTheCode, detailsAreJoined]
+    , testGroup "registration" [decodesAKeySet]
     ]
+
+decodesAKeySet :: TestTree
+decodesAKeySet =
+  testCase "a registration key set reaches the request" $
+    fmap registeringKeys (either (const Nothing) Just (toEither decoded))
+      @?= Just [key]
+ where
+  key = object ["kty" .= ("RSA" :: String), "n" .= ("abc" :: String)]
+  decoded =
+    decodeRegistration
+      ( object
+          [ "redirect_uris" .= (["https://client.example/cb"] :: [String])
+          , "jwks" .= object ["keys" .= [key]]
+          ]
+      )
 
 decodesEverything :: TestTree
 decodesEverything = testCase "a complete request decodes" $

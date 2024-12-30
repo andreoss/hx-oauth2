@@ -24,6 +24,7 @@ import Hx.OAuth2.Core.Error
       ( AccessDenied
       , InvalidClient
       , InvalidRequest
+      , InvalidToken
       , TemporarilyUnavailable
       , UnauthorizedClient
       )
@@ -33,7 +34,7 @@ import Hx.OAuth2.Core.Error
   , errorStatus
   , oauthError
   )
-import Hx.OAuth2.Core.Redirect (appendQuery)
+import Hx.OAuth2.Core.Redirect (appendQuery, redirectValue)
 import Hx.OAuth2.Core.Request
   ( AuthorizationCodeRequest (..)
   , DeviceRequest (..)
@@ -43,6 +44,7 @@ import Hx.OAuth2.Core.Request
   , TokenRequest (..)
   , decodeAuthorizationRequest
   , decodeDeviceAuthorization
+  , decodeRegistration
   , decodeTokenPresentation
   , decodeTokenRequest
   , fromPairs
@@ -60,6 +62,7 @@ import Hx.OAuth2.Core.Types
   ( ClientId (..)
   , ClientSecret (..)
   , Issuer (..)
+  , RedirectUri (..)
   , ResourceIndicator (..)
   , UserCode (..)
   , Sensitive (..)
@@ -73,6 +76,7 @@ import Hx.OAuth2.Http.Api
   , Described
   , Inspected
   , Issued'
+  , Enrolled
   , Published
   , Redirected
   , Withdrawn
@@ -81,6 +85,7 @@ import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
+  , RegistrationResponse (..)
   , TokenResponse (..)
   , errorResponseOf
   )
@@ -109,6 +114,12 @@ import Hx.OAuth2.Server.Trade (trade)
 import Hx.OAuth2.Server.Limit
   ( Allowance (..)
   , Limiter (..)
+  )
+import Hx.OAuth2.Server.Register
+  ( Registered (..)
+  , forgetRegistration
+  , readRegistration
+  , register
   )
 import Hx.OAuth2.Server.Inspect
   ( Inspection (..)
@@ -154,6 +165,9 @@ handlers environment =
     :<|> introspectHandler environment
     :<|> revokeHandler environment
     :<|> deviceHandler environment
+    :<|> registerHandler environment
+    :<|> registrationHandler environment
+    :<|> forgetHandler environment
     :<|> keysHandler environment
     :<|> metadataHandler environment
 
@@ -469,6 +483,7 @@ describedBy (Issuer name) =
     , metadataRevocationEndpoint = name <> "/revoke"
     , metadataDeviceEndpoint = name <> "/device_authorization"
     , metadataKeysUri = name <> "/jwks"
+    , metadataRegistrationEndpoint = name <> "/register"
     , metadataResponseTypes = ["code"]
     , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]
@@ -514,3 +529,78 @@ deviceResponseOf (Issuer name) began =
   UserCode shown = beganUserCode began
   verification = name <> "/device"
   secondsOf (Seconds n) = n
+
+registerHandler :: (Serving m) => Environment m -> Value -> m Enrolled
+registerHandler environment document =
+  case decodeRegistration document of
+    Failure faults -> refuse (toOAuthError faults)
+    Success request -> do
+      outcome <- register (environmentClients environment) request
+      registered <- either refuse pure outcome
+      pure
+        ( addHeader
+            "no-store"
+            (enrolmentOf (environmentIssuer environment) (Just registered))
+        )
+
+registrationHandler
+  :: (Serving m) => Environment m -> Text -> Maybe Text -> m Enrolled
+registrationHandler environment identifier header = do
+  presented <- either refuse pure (bearerOf header)
+  outcome <-
+    readRegistration (environmentClients environment) (ClientId identifier) presented
+  client <- either refuse pure outcome
+  pure
+    ( addHeader
+        "no-store"
+        (enrolmentOfClient (environmentIssuer environment) client)
+    )
+
+forgetHandler
+  :: (Serving m) => Environment m -> Text -> Maybe Text -> m NoContent
+forgetHandler environment identifier header = do
+  presented <- either refuse pure (bearerOf header)
+  outcome <-
+    forgetRegistration
+      (environmentClients environment)
+      (ClientId identifier)
+      presented
+  _ <- either refuse pure outcome
+  pure NoContent
+
+bearerOf :: Maybe Text -> Either OAuthError Text
+bearerOf Nothing = Left (missingToken "no registration token")
+bearerOf (Just raw) = case T.splitAt 7 raw of
+  (prefix, value)
+    | T.toLower prefix == "bearer " -> Right (T.strip value)
+  _ -> Left (missingToken "the scheme is not supported")
+
+missingToken :: Text -> OAuthError
+missingToken detail = describe detail (oauthError InvalidToken)
+
+enrolmentOf :: Issuer -> Maybe Registered -> RegistrationResponse
+enrolmentOf _ Nothing = RegistrationResponse "" Nothing Nothing Nothing [] [] "none" Nothing
+enrolmentOf issuer (Just registered) =
+  (enrolmentOfClient issuer (registeredClient' registered))
+    { registeredClientSecret = fmap reveal (registeredCredential registered)
+    , registeredAccess = Just (registeredAccessToken registered)
+    }
+
+enrolmentOfClient :: Issuer -> Client -> RegistrationResponse
+enrolmentOfClient (Issuer name) client =
+  RegistrationResponse
+    { registeredClientId = identifier
+    , registeredClientSecret = Nothing
+    , registeredAccess = Nothing
+    , registeredManagementUri = Just (name <> "/register/" <> identifier)
+    , registeredRedirectUris =
+        [raw | RedirectUri raw <- map redirectValue (clientRedirects client)]
+    , registeredGrantTypes = map grantTypeText (clientGrants client)
+    , registeredAuthMethod = authMethodText (clientAuthMethod client)
+    , registeredScope =
+        if Scope.isEmpty (clientScopes client)
+          then Nothing
+          else Just (Scope.renderScopes (clientScopes client))
+    }
+ where
+  ClientId identifier = clientIdentifier client

@@ -1,6 +1,6 @@
 module Hx.OAuth2.Http.EndpointTest (tests) where
 
-import Data.Aeson (Value (..), decode, decodeStrict, object, (.=))
+import Data.Aeson (Value (..), decode, decodeStrict, encode, object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (toList)
@@ -27,6 +27,7 @@ import Hx.OAuth2.Core.Types
   )
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
+  , RegistrationResponse (..)
   , ErrorResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
@@ -56,6 +57,7 @@ import Network.HTTP.Client
   , Request (..)
   , Response (..)
   , defaultManagerSettings
+  , RequestBody (..)
   , httpLbs
   , newManager
   , parseRequest
@@ -267,6 +269,13 @@ tests =
         , publishesTheKeySet key
         , namesTheSigningKey key
         , servesWhatItAdvertises key
+        ]
+    , testGroup
+        "registration"
+        [ registersAClient key
+        , refusesABadEndpointOnRegistration key
+        , readsAndWithdrawsItsRegistration key
+        , refusesAnotherRegistrationToken key
         ]
     , testGroup
         "possession"
@@ -700,3 +709,133 @@ refusesAReplayedProof key = testCase "a proof is not accepted twice" $
     answer <- postWith manager "/token" port "s3cret" proof (exchangeFields code)
     (answerStatus answer, fmap responseError (decode (answerBody answer)))
       @?= (400, Just "invalid_dpop_proof")
+
+postJson :: Manager -> String -> Port -> Value -> [(Text, Text)] -> IO Answer
+postJson manager path port document extra = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf
+    <$> httpLbs
+      request
+        { method = "POST"
+        , requestBody = RequestBodyLBS (encode document)
+        , requestHeaders =
+            ("Content-Type", "application/json")
+              : [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
+        }
+      manager
+
+registersAClient :: IO SigningKey -> TestTree
+registersAClient key = testCase "a client may register itself" $
+  withServer key $ \manager port -> do
+    answer <-
+      postJson
+        manager
+        "/register"
+        port
+        ( object
+            [ "redirect_uris" .= (["https://new.example/cb"] :: [Text])
+            , "grant_types" .= (["authorization_code"] :: [Text])
+            , "scope" .= ("read" :: Text)
+            ]
+        )
+        []
+    let enrolled = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap (T.null . registeredClientId) enrolled
+      , fmap (fmap T.null . registeredAccess) enrolled
+      )
+      @?= (201, Just False, Just (Just False))
+
+refusesABadEndpointOnRegistration :: IO SigningKey -> TestTree
+refusesABadEndpointOnRegistration key =
+  testCase "a registration with an unusable endpoint is refused" $
+    withServer key $ \manager port -> do
+      answer <-
+        postJson
+          manager
+          "/register"
+          port
+          ( object
+              [ "redirect_uris" .= (["http://new.example/cb"] :: [Text])
+              , "grant_types" .= (["authorization_code"] :: [Text])
+              ]
+          )
+          []
+      ( answerStatus answer
+        , fmap responseError (decode (answerBody answer))
+        )
+        @?= (400, Just "invalid_redirect_uri")
+
+readsAndWithdrawsItsRegistration :: IO SigningKey -> TestTree
+readsAndWithdrawsItsRegistration key =
+  testCase "a client reads then withdraws its registration" $
+    withServer key $ \manager port -> do
+      made <-
+        postJson
+          manager
+          "/register"
+          port
+          ( object
+              [ "redirect_uris" .= (["https://new.example/cb"] :: [Text])
+              , "grant_types" .= (["client_credentials"] :: [Text])
+              ]
+          )
+          []
+      case decode (answerBody made) of
+        Nothing -> assertFailure "the registration did not decode"
+        Just enrolled -> do
+          let identifier = T.unpack (registeredClientId enrolled)
+              bearer =
+                [("Authorization", "Bearer " <> maybe "" id (registeredAccess enrolled))]
+          readBack <- getWith manager port ("/register/" <> identifier) bearer
+          gone <- deleteWith manager port ("/register/" <> identifier) bearer
+          after <- getWith manager port ("/register/" <> identifier) bearer
+          (answerStatus readBack, answerStatus gone, answerStatus after)
+            @?= (200, 204, 401)
+
+refusesAnotherRegistrationToken :: IO SigningKey -> TestTree
+refusesAnotherRegistrationToken key =
+  testCase "another token may not read a registration" $
+    withServer key $ \manager port -> do
+      made <-
+        postJson
+          manager
+          "/register"
+          port
+          ( object
+              ["grant_types" .= (["client_credentials"] :: [Text])]
+          )
+          []
+      case decode (answerBody made) of
+        Nothing -> assertFailure "the registration did not decode"
+        Just enrolled -> do
+          answer <-
+            getWith
+              manager
+              port
+              ("/register/" <> T.unpack (registeredClientId enrolled))
+              [("Authorization", "Bearer nothing")]
+          answerStatus answer @?= 401
+
+getWith :: Manager -> Port -> String -> [(Text, Text)] -> IO Answer
+getWith manager port path extra = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf
+    <$> httpLbs
+      request
+        { requestHeaders =
+            [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
+        }
+      manager
+
+deleteWith :: Manager -> Port -> String -> [(Text, Text)] -> IO Answer
+deleteWith manager port path extra = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf
+    <$> httpLbs
+      request
+        { method = "DELETE"
+        , requestHeaders =
+            [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
+        }
+      manager

@@ -4,6 +4,7 @@ module Hx.OAuth2.Http.Wire
   , IntrospectionResponse (..)
   , Metadata (..)
   , DeviceResponse (..)
+  , RegistrationResponse (..)
   , errorResponseOf
   ) where
 
@@ -136,6 +137,7 @@ data Metadata = Metadata
   , metadataRevocationEndpoint :: Text
   , metadataDeviceEndpoint :: Text
   , metadataKeysUri :: Text
+  , metadataRegistrationEndpoint :: Text
   , metadataResponseTypes :: [Text]
   , metadataGrantTypes :: [Text]
   , metadataAuthMethods :: [Text]
@@ -154,6 +156,7 @@ instance ToJSON Metadata where
       , "revocation_endpoint" .= metadataRevocationEndpoint m
       , "device_authorization_endpoint" .= metadataDeviceEndpoint m
       , "jwks_uri" .= metadataKeysUri m
+      , "registration_endpoint" .= metadataRegistrationEndpoint m
       , "response_types_supported" .= metadataResponseTypes m
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
@@ -171,6 +174,7 @@ instance FromJSON Metadata where
       <*> o .: "revocation_endpoint"
       <*> o .: "device_authorization_endpoint"
       <*> o .: "jwks_uri"
+      <*> o .: "registration_endpoint"
       <*> o .: "response_types_supported"
       <*> o .: "grant_types_supported"
       <*> o .: "token_endpoint_auth_methods_supported"
@@ -207,3 +211,40 @@ instance FromJSON DeviceResponse where
       <*> o .: "verification_uri_complete"
       <*> o .: "expires_in"
       <*> o .: "interval"
+
+data RegistrationResponse = RegistrationResponse
+  { registeredClientId :: Text
+  , registeredClientSecret :: Maybe Text
+  , registeredAccess :: Maybe Text
+  , registeredManagementUri :: Maybe Text
+  , registeredRedirectUris :: [Text]
+  , registeredGrantTypes :: [Text]
+  , registeredAuthMethod :: Text
+  , registeredScope :: Maybe Text
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON RegistrationResponse where
+  toJSON r =
+    object $
+      [ "client_id" .= registeredClientId r
+      , "redirect_uris" .= registeredRedirectUris r
+      , "grant_types" .= registeredGrantTypes r
+      , "token_endpoint_auth_method" .= registeredAuthMethod r
+      ]
+        <> optional' "client_secret" (registeredClientSecret r)
+        <> optional' "registration_access_token" (registeredAccess r)
+        <> optional' "registration_client_uri" (registeredManagementUri r)
+        <> optional' "scope" (registeredScope r)
+
+instance FromJSON RegistrationResponse where
+  parseJSON = withObject "RegistrationResponse" $ \o ->
+    RegistrationResponse
+      <$> o .: "client_id"
+      <*> o .:? "client_secret"
+      <*> o .:? "registration_access_token"
+      <*> o .:? "registration_client_uri"
+      <*> o .: "redirect_uris"
+      <*> o .: "grant_types"
+      <*> o .: "token_endpoint_auth_method"
+      <*> o .:? "scope"

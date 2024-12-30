@@ -20,7 +20,7 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Hx.OAuth2.Core.Client (Client, clientIdentifier)
 import Hx.OAuth2.Core.Time (Instant, expiresAt, hasExpired)
-import Hx.OAuth2.Core.Types (ClientId, FamilyId, Fingerprint, UserCode)
+import Hx.OAuth2.Core.Types (FamilyId, Fingerprint, UserCode)
 import Hx.OAuth2.Store.Ports
   ( ClientStore (..)
   , CodeOutcome (..)
@@ -40,10 +40,22 @@ import Hx.OAuth2.Store.Ports
 newClientStore :: (MonadIO m) => [Client] -> IO (ClientStore m)
 newClientStore clients = do
   registry <- newTVarIO (Map.fromList [(clientIdentifier c, c) | c <- clients])
-  pure (ClientStore (\cid -> liftIO (lookupIn registry cid)))
- where
-  lookupIn :: TVar (Map ClientId Client) -> ClientId -> IO (Maybe Client)
-  lookupIn registry cid = Map.lookup cid <$> atomically (readTVar registry)
+  digests <- newTVarIO Map.empty
+  pure
+    ClientStore
+      { findClient = \cid ->
+          liftIO (Map.lookup cid <$> atomically (readTVar registry))
+      , saveClient = \client digest ->
+          liftIO . atomically $ do
+            modifyTVar' registry (Map.insert (clientIdentifier client) client)
+            modifyTVar' digests (Map.insert (clientIdentifier client) digest)
+      , forgetClient = \cid ->
+          liftIO . atomically $ do
+            modifyTVar' registry (Map.delete cid)
+            modifyTVar' digests (Map.delete cid)
+      , registrationDigest = \cid ->
+          liftIO (Map.lookup cid <$> atomically (readTVar digests))
+      }
 
 newCodeStore :: (MonadIO m) => IO (CodeStore m)
 newCodeStore = do

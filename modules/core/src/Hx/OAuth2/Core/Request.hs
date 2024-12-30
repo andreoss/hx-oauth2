@@ -23,11 +23,17 @@ module Hx.OAuth2.Core.Request
   , decodeDeviceAuthorization
   , deviceAuthorizationParams
   , presentationParams
+  , RegistrationRequest (..)
+  , decodeRegistration
   , toOAuthError
   , authorizationParams
   , tokenParams
   ) where
 
+import Data.Aeson (Value (..))
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import qualified Data.Foldable
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import Data.Map.Strict (Map)
@@ -429,3 +435,53 @@ decodeDeviceAuthorization p =
       Just raw -> case parseScopes raw of
         Left _ -> refuse InvalidScope "scope" "not a scope string"
         Right s -> pure (Just s)
+
+data RegistrationRequest = RegistrationRequest
+  { registeringRedirects :: [Text]
+  , registeringGrants :: [Text]
+  , registeringScope :: Scopes
+  , registeringMethod :: Maybe Text
+  , registeringName :: Maybe Text
+  , registeringKeys :: [Value]
+  }
+  deriving stock (Eq, Show)
+
+decodeRegistration :: Value -> Decoded RegistrationRequest
+decodeRegistration document = case document of
+  Object members ->
+    RegistrationRequest
+      <$> strings members "redirect_uris"
+      <*> strings members "grant_types"
+      <*> asked members
+      <*> optionalString members "token_endpoint_auth_method"
+      <*> optionalString members "client_name"
+      <*> jwks members
+  _ -> metadataFault "the document is not an object"
+ where
+  strings members name = case KeyMap.lookup (Key.fromText name) members of
+    Nothing -> pure []
+    Just (Array entries) ->
+      traverse (one name) (Data.Foldable.toList entries)
+    Just _ -> metadataFault (name <> " is not a list")
+  one _ (String value) = pure value
+  one name _ = metadataFault (name <> " holds something that is not a name")
+  optionalString members name = case KeyMap.lookup (Key.fromText name) members of
+    Nothing -> pure Nothing
+    Just (String value) -> pure (Just value)
+    Just _ -> metadataFault (name <> " is not a name")
+  jwks members = case KeyMap.lookup "jwks" members of
+    Nothing -> pure []
+    Just (Object set) -> case KeyMap.lookup "keys" set of
+      Just (Array entries) -> pure (Data.Foldable.toList entries)
+      _ -> metadataFault "the key set holds no list of keys"
+    Just _ -> metadataFault "jwks is not a key set"
+  asked members = case KeyMap.lookup "scope" members of
+    Nothing -> pure empty
+    Just (String value) -> case parseScopes value of
+      Left _ -> metadataFault "scope is not a scope string"
+      Right s -> pure s
+    Just _ -> metadataFault "scope is not a name"
+
+metadataFault :: Text -> Decoded a
+metadataFault detail =
+  failure (RequestError InvalidClientMetadata Nothing detail :| [])

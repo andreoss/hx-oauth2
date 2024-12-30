@@ -5,6 +5,9 @@ module Hx.OAuth2.Http.Api
   , IntrospectEndpoint
   , RevokeEndpoint
   , DeviceEndpoint
+  , RegisterEndpoint
+  , RegistrationEndpoint
+  , ForgetEndpoint
   , KeysEndpoint
   , MetadataEndpoint
   , Redirected
@@ -13,6 +16,7 @@ module Hx.OAuth2.Http.Api
   , Withdrawn
   , Begun
   , Published
+  , Enrolled
   , Described
   , api
   ) where
@@ -25,6 +29,7 @@ import Hx.OAuth2.Http.Form ()
 import Hx.OAuth2.Http.Media (JwkSetJson)
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse
+  , RegistrationResponse
   , IntrospectionResponse
   , Metadata
   , TokenResponse
@@ -63,6 +68,9 @@ type Begun =
      ]
     DeviceResponse
 
+type Enrolled =
+  Headers '[Header "Cache-Control" Text] RegistrationResponse
+
 type Published =
   Headers '[Header "Cache-Control" Text] Value
 
@@ -99,6 +107,23 @@ type DeviceEndpoint =
     :> ReqBody '[FormUrlEncoded] Params
     :> Verb 'POST 200 '[JSON] Begun
 
+type RegisterEndpoint =
+  "register"
+    :> ReqBody '[JSON] Value
+    :> Verb 'POST 201 '[JSON] Enrolled
+
+type RegistrationEndpoint =
+  "register"
+    :> Capture "client_id" Text
+    :> Header "Authorization" Text
+    :> Verb 'GET 200 '[JSON] Enrolled
+
+type ForgetEndpoint =
+  "register"
+    :> Capture "client_id" Text
+    :> Header "Authorization" Text
+    :> Verb 'DELETE 204 '[JSON] NoContent
+
 type KeysEndpoint =
   "jwks" :> Verb 'GET 200 '[JwkSetJson] Published
 
@@ -113,6 +138,9 @@ type Api =
     :<|> IntrospectEndpoint
     :<|> RevokeEndpoint
     :<|> DeviceEndpoint
+    :<|> RegisterEndpoint
+    :<|> RegistrationEndpoint
+    :<|> ForgetEndpoint
     :<|> KeysEndpoint
     :<|> MetadataEndpoint
 

@@ -29,8 +29,11 @@ import Hx.OAuth2.Core.Types
   , UserCode
   )
 
-newtype ClientStore m = ClientStore
+data ClientStore m = ClientStore
   { findClient :: ClientId -> m (Maybe Client)
+  , saveClient :: Client -> Fingerprint -> m ()
+  , forgetClient :: ClientId -> m ()
+  , registrationDigest :: ClientId -> m (Maybe Fingerprint)
   }
 
 data StoredCode = StoredCode
