@@ -50,6 +50,7 @@ import Hx.OAuth2.Store.Memory
   , newCodeStore
   , newDeviceStore
   , newRefreshStore
+  , newRequestStore
   , newTokenStore
   )
 import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
@@ -134,6 +135,7 @@ served key port = do
   refresh <- newRefreshStore
   devices <- newDeviceStore
   proofs <- newReplayCache (Seconds 300)
+  pushed <- newRequestStore
   pure
     Environment
       { environmentClients = clients
@@ -143,6 +145,7 @@ served key port = do
       , environmentDevices = devices
       , environmentLimiter = unlimited
       , environmentProofs = proofs
+      , environmentPushed = pushed
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuerAt port
       }

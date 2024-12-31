@@ -4,6 +4,7 @@ module Hx.OAuth2.Store.Memory
   , newTokenStore
   , newRefreshStore
   , newDeviceStore
+  , newRequestStore
   ) where
 
 import Control.Concurrent.STM
@@ -28,6 +29,8 @@ import Hx.OAuth2.Store.Ports
   , DeviceState (..)
   , DeviceStore (..)
   , StoredDevice (..)
+  , RequestStore (..)
+  , StoredRequest (..)
   , CodeStore (..)
   , RefreshOutcome (..)
   , RefreshStore (..)
@@ -232,3 +235,26 @@ newDeviceStore = do
       fp : _ -> do
         modifyTVar' waiting (Map.adjust (\d -> d{deviceState = state}) fp)
         pure True
+
+newRequestStore :: (MonadIO m) => IO (RequestStore m)
+newRequestStore = do
+  pushed <- newTVarIO Map.empty
+  pure
+    RequestStore
+      { saveRequest = \fp r ->
+          liftIO (atomically (modifyTVar' pushed (Map.insert fp r)))
+      , consumeRequest = \fp t -> liftIO (atomically (take'' pushed fp t))
+      }
+ where
+  take''
+    :: TVar (Map Fingerprint StoredRequest)
+    -> Fingerprint
+    -> Instant
+    -> STM (Maybe StoredRequest)
+  take'' pushed fp current = do
+    held <- readTVar pushed
+    case Map.lookup fp held of
+      Nothing -> pure Nothing
+      Just r -> do
+        writeTVar pushed (Map.delete fp held)
+        pure (if hasExpired (requestExpiry r) current then Nothing else Just r)

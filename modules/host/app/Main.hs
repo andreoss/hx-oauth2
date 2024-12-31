@@ -51,6 +51,7 @@ import Hx.OAuth2.Store.Memory
   , newCodeStore
   , newDeviceStore
   , newRefreshStore
+  , newRequestStore
   , newTokenStore
   )
 import Network.Wai.Handler.Warp (run)
@@ -110,6 +111,7 @@ seeded issuer identifier credential endpoint = do
   key <- generateSigningKey 256 "development" RS256
   let keys = keySetOf [key]
   proofs <- newReplayCache (Seconds 300)
+  pushed <- newRequestStore
   pure
     Environment
       { environmentClients = clients
@@ -119,6 +121,7 @@ seeded issuer identifier credential endpoint = do
       , environmentDevices = devices
       , environmentLimiter = limiter
       , environmentProofs = proofs
+      , environmentPushed = pushed
       , environmentKeys = keys
       , environmentIssuer = issuer
       }

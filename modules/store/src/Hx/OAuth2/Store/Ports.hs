@@ -12,6 +12,8 @@ module Hx.OAuth2.Store.Ports
   , StoredDevice (..)
   , DevicePoll (..)
   , DeviceStore (..)
+  , StoredRequest (..)
+  , RequestStore (..)
   ) where
 
 import Data.Text (Text)
@@ -132,4 +134,16 @@ data DeviceStore m = DeviceStore
   { saveDevice :: Fingerprint -> StoredDevice -> m ()
   , pollDevice :: Fingerprint -> Instant -> m DevicePoll
   , decideDevice :: UserCode -> DeviceState -> m Bool
+  }
+
+data StoredRequest = StoredRequest
+  { requestClient :: ClientId
+  , requestParams :: [(Text, Text)]
+  , requestExpiry :: Instant
+  }
+  deriving stock (Eq, Show)
+
+data RequestStore m = RequestStore
+  { saveRequest :: Fingerprint -> StoredRequest -> m ()
+  , consumeRequest :: Fingerprint -> Instant -> m (Maybe StoredRequest)
   }

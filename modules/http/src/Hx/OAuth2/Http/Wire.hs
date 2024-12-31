@@ -5,6 +5,7 @@ module Hx.OAuth2.Http.Wire
   , Metadata (..)
   , DeviceResponse (..)
   , RegistrationResponse (..)
+  , PushedResponse (..)
   , errorResponseOf
   ) where
 
@@ -138,6 +139,7 @@ data Metadata = Metadata
   , metadataDeviceEndpoint :: Text
   , metadataKeysUri :: Text
   , metadataRegistrationEndpoint :: Text
+  , metadataPushedEndpoint :: Text
   , metadataResponseTypes :: [Text]
   , metadataGrantTypes :: [Text]
   , metadataAuthMethods :: [Text]
@@ -157,6 +159,7 @@ instance ToJSON Metadata where
       , "device_authorization_endpoint" .= metadataDeviceEndpoint m
       , "jwks_uri" .= metadataKeysUri m
       , "registration_endpoint" .= metadataRegistrationEndpoint m
+      , "pushed_authorization_request_endpoint" .= metadataPushedEndpoint m
       , "response_types_supported" .= metadataResponseTypes m
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
@@ -175,6 +178,7 @@ instance FromJSON Metadata where
       <*> o .: "device_authorization_endpoint"
       <*> o .: "jwks_uri"
       <*> o .: "registration_endpoint"
+      <*> o .: "pushed_authorization_request_endpoint"
       <*> o .: "response_types_supported"
       <*> o .: "grant_types_supported"
       <*> o .: "token_endpoint_auth_methods_supported"
@@ -248,3 +252,20 @@ instance FromJSON RegistrationResponse where
       <*> o .: "grant_types"
       <*> o .: "token_endpoint_auth_method"
       <*> o .:? "scope"
+
+data PushedResponse = PushedResponse
+  { pushedResponseUri :: Text
+  , pushedResponseExpiresIn :: Int
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON PushedResponse where
+  toJSON r =
+    object
+      [ "request_uri" .= pushedResponseUri r
+      , "expires_in" .= pushedResponseExpiresIn r
+      ]
+
+instance FromJSON PushedResponse where
+  parseJSON = withObject "PushedResponse" $ \o ->
+    PushedResponse <$> o .: "request_uri" <*> o .: "expires_in"

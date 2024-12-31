@@ -48,6 +48,7 @@ import Hx.OAuth2.Core.Request
   , decodeTokenPresentation
   , decodeTokenRequest
   , fromPairs
+  , pairsOfParams
   , paramValue
   , toOAuthError
   )
@@ -76,6 +77,7 @@ import Hx.OAuth2.Http.Api
   , Described
   , Inspected
   , Issued'
+  , Accepted
   , Enrolled
   , Published
   , Redirected
@@ -85,6 +87,7 @@ import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
+  , PushedResponse (..)
   , RegistrationResponse (..)
   , TokenResponse (..)
   , errorResponseOf
@@ -115,6 +118,7 @@ import Hx.OAuth2.Server.Limit
   ( Allowance (..)
   , Limiter (..)
   )
+import Hx.OAuth2.Server.Pushed (Pushed (..), pull, push)
 import Hx.OAuth2.Server.Register
   ( Registered (..)
   , forgetRegistration
@@ -133,7 +137,7 @@ import Hx.OAuth2.Server.Token
   , grantDirectly
   , renew
   )
-import Hx.OAuth2.Store.Ports (ClientStore, DeviceStore)
+import Hx.OAuth2.Store.Ports (ClientStore, DeviceStore, RequestStore)
 import Network.HTTP.Types (Query, urlDecode)
 import Servant
   ( NoContent (..)
@@ -152,6 +156,7 @@ data Environment m = Environment
   , environmentLimiter :: Limiter m
   , environmentKeys :: KeySet
   , environmentProofs :: ReplayCache m
+  , environmentPushed :: RequestStore m
   , environmentIssuer :: Issuer
   }
 
@@ -165,6 +170,7 @@ handlers environment =
     :<|> introspectHandler environment
     :<|> revokeHandler environment
     :<|> deviceHandler environment
+    :<|> pushedHandler environment
     :<|> registerHandler environment
     :<|> registrationHandler environment
     :<|> forgetHandler environment
@@ -172,8 +178,25 @@ handlers environment =
     :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
-authorizeHandler environment query =
-  case decodeAuthorizationRequest (fromPairs (pairsOf query)) of
+authorizeHandler environment query = do
+  given <- pulled environment (pairsOf query)
+  answered environment given
+
+pulled :: (Serving m) => Environment m -> [(Text, Text)] -> m [(Text, Text)]
+pulled environment given = case lookup "request_uri" given of
+  Nothing -> pure given
+  Just uri -> case lookup "client_id" given of
+    Nothing -> refuse (malformed "client_id is missing")
+    Just identifier
+      | any ((`notElem` ["request_uri", "client_id"]) . fst) given ->
+          refuse (malformed "a pushed request takes nothing else")
+      | otherwise -> do
+          outcome <- pull (environmentPushed environment) (ClientId identifier) uri
+          either refuse pure outcome
+
+answered :: (Serving m) => Environment m -> [(Text, Text)] -> m Redirected
+answered environment given =
+  case decodeAuthorizationRequest (fromPairs given) of
     Failure faults -> refuse (toOAuthError faults)
     Success request -> do
       subject <- presentSubject (environmentConsent environment)
@@ -484,6 +507,7 @@ describedBy (Issuer name) =
     , metadataDeviceEndpoint = name <> "/device_authorization"
     , metadataKeysUri = name <> "/jwks"
     , metadataRegistrationEndpoint = name <> "/register"
+    , metadataPushedEndpoint = name <> "/par"
     , metadataResponseTypes = ["code"]
     , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]
@@ -529,6 +553,26 @@ deviceResponseOf (Issuer name) began =
   UserCode shown = beganUserCode began
   verification = name <> "/device"
   secondsOf (Seconds n) = n
+
+pushedHandler
+  :: (Serving m) => Environment m -> Maybe Text -> Params -> m Accepted
+pushedHandler environment header params = do
+  client <- authenticated environment header params
+  accepted <-
+    push
+      (environmentPushed environment)
+      (environmentLifetimes environment)
+      client
+      (pairsOfParams params)
+  pure (addHeader "no-store" (pushedResponseOf accepted))
+
+pushedResponseOf :: Pushed -> PushedResponse
+pushedResponseOf accepted =
+  PushedResponse
+    { pushedResponseUri = pushedUri accepted
+    , pushedResponseExpiresIn = case pushedExpiresIn accepted of
+        Seconds n -> n
+    }
 
 registerHandler :: (Serving m) => Environment m -> Value -> m Enrolled
 registerHandler environment document =

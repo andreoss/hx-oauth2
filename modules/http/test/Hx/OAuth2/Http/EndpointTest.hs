@@ -27,6 +27,7 @@ import Hx.OAuth2.Core.Types
   )
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
+  , PushedResponse (..)
   , RegistrationResponse (..)
   , ErrorResponse (..)
   , IntrospectionResponse (..)
@@ -50,6 +51,7 @@ import Hx.OAuth2.Store.Memory
   , newCodeStore
   , newDeviceStore
   , newRefreshStore
+  , newRequestStore
   , newTokenStore
   )
 import Network.HTTP.Client
@@ -121,6 +123,7 @@ environment key = do
   refresh <- newRefreshStore
   devices <- newDeviceStore
   proofs <- newReplayCache (Seconds 300)
+  pushed <- newRequestStore
   pure
     Environment
       { environmentClients = clients
@@ -130,6 +133,7 @@ environment key = do
       , environmentDevices = devices
       , environmentLimiter = unlimited
       , environmentProofs = proofs
+      , environmentPushed = pushed
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       }
@@ -269,6 +273,13 @@ tests =
         , publishesTheKeySet key
         , namesTheSigningKey key
         , servesWhatItAdvertises key
+        ]
+    , testGroup
+        "pushed"
+        [ pushesARequest key
+        , sendsTheUserWithAPushedRequest key
+        , refusesASpentPushedRequest key
+        , refusesExtraWithAPushedRequest key
         ]
     , testGroup
         "registration"
@@ -823,7 +834,8 @@ getWith manager port path extra = do
   answerOf
     <$> httpLbs
       request
-        { requestHeaders =
+        { redirectCount = 0
+        , requestHeaders =
             [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
         }
       manager
@@ -839,3 +851,82 @@ deleteWith manager port path extra = do
             [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
         }
       manager
+
+pushesARequest :: IO SigningKey -> TestTree
+pushesARequest key = testCase "a pushed request is answered with a uri" $
+  withServer key $ \manager port -> do
+    answer <- post manager "/par" port "s3cret" authorizationFields
+    let accepted = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap (T.isPrefixOf "urn:ietf:params:oauth:request_uri:" . pushedResponseUri) accepted
+      )
+      @?= (201, Just True)
+
+sendsTheUserWithAPushedRequest :: IO SigningKey -> TestTree
+sendsTheUserWithAPushedRequest key =
+  testCase "the pushed request drives the authorization" $
+    withServer key $ \manager port -> do
+      pushedAnswer <- post manager "/par" port "s3cret" authorizationFields
+      case decode (answerBody pushedAnswer) of
+        Nothing -> assertFailure "the pushed answer did not decode"
+        Just accepted -> do
+          answer <-
+            getWith
+              manager
+              port
+              ( "/authorize?client_id=web&request_uri="
+                  <> T.unpack (escaped (pushedResponseUri accepted))
+              )
+              []
+          (answerStatus answer, fmap T.null (parameter "code" answer))
+            @?= (302, Just False)
+
+refusesASpentPushedRequest :: IO SigningKey -> TestTree
+refusesASpentPushedRequest key = testCase "a pushed request is used once" $
+  withServer key $ \manager port -> do
+    pushedAnswer <- post manager "/par" port "s3cret" authorizationFields
+    case decode (answerBody pushedAnswer) of
+      Nothing -> assertFailure "the pushed answer did not decode"
+      Just accepted -> do
+        let target =
+              "/authorize?client_id=web&request_uri="
+                <> T.unpack (escaped (pushedResponseUri accepted))
+        _ <- getWith manager port target []
+        answer <- getWith manager port target []
+        answerStatus answer @?= 400
+
+refusesExtraWithAPushedRequest :: IO SigningKey -> TestTree
+refusesExtraWithAPushedRequest key =
+  testCase "nothing else may ride with a pushed request" $
+    withServer key $ \manager port -> do
+      pushedAnswer <- post manager "/par" port "s3cret" authorizationFields
+      case decode (answerBody pushedAnswer) of
+        Nothing -> assertFailure "the pushed answer did not decode"
+        Just accepted -> do
+          answer <-
+            getWith
+              manager
+              port
+              ( "/authorize?client_id=web&scope=read&request_uri="
+                  <> T.unpack (escaped (pushedResponseUri accepted))
+              )
+              []
+          answerStatus answer @?= 400
+
+authorizationFields :: [(Text, Text)]
+authorizationFields =
+  [ ("response_type", "code")
+  , ("client_id", "web")
+  , ("redirect_uri", "https://client.example/cb")
+  , ("scope", "read")
+  , ("state", "xyz")
+  , ("code_challenge", challenge)
+  , ("code_challenge_method", "S256")
+  ]
+
+escaped :: Text -> Text
+escaped = T.concatMap replace'
+ where
+  replace' c
+    | c == ':' = "%3A"
+    | otherwise = T.singleton c

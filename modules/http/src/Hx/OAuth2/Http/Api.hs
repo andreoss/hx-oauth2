@@ -5,6 +5,7 @@ module Hx.OAuth2.Http.Api
   , IntrospectEndpoint
   , RevokeEndpoint
   , DeviceEndpoint
+  , PushedEndpoint
   , RegisterEndpoint
   , RegistrationEndpoint
   , ForgetEndpoint
@@ -17,6 +18,7 @@ module Hx.OAuth2.Http.Api
   , Begun
   , Published
   , Enrolled
+  , Accepted
   , Described
   , api
   ) where
@@ -30,6 +32,7 @@ import Hx.OAuth2.Http.Media (JwkSetJson)
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse
   , RegistrationResponse
+  , PushedResponse
   , IntrospectionResponse
   , Metadata
   , TokenResponse
@@ -67,6 +70,9 @@ type Begun =
      , Header "Pragma" Text
      ]
     DeviceResponse
+
+type Accepted =
+  Headers '[Header "Cache-Control" Text] PushedResponse
 
 type Enrolled =
   Headers '[Header "Cache-Control" Text] RegistrationResponse
@@ -107,6 +113,12 @@ type DeviceEndpoint =
     :> ReqBody '[FormUrlEncoded] Params
     :> Verb 'POST 200 '[JSON] Begun
 
+type PushedEndpoint =
+  "par"
+    :> Header "Authorization" Text
+    :> ReqBody '[FormUrlEncoded] Params
+    :> Verb 'POST 201 '[JSON] Accepted
+
 type RegisterEndpoint =
   "register"
     :> ReqBody '[JSON] Value
@@ -138,6 +150,7 @@ type Api =
     :<|> IntrospectEndpoint
     :<|> RevokeEndpoint
     :<|> DeviceEndpoint
+    :<|> PushedEndpoint
     :<|> RegisterEndpoint
     :<|> RegistrationEndpoint
     :<|> ForgetEndpoint

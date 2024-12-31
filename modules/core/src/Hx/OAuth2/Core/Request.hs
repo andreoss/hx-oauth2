@@ -2,6 +2,7 @@ module Hx.OAuth2.Core.Request
   ( Params
   , fromPairs
   , paramValue
+  , pairsOfParams
   , RequestError (..)
   , Decoded
   , ResponseType (..)
@@ -485,3 +486,6 @@ decodeRegistration document = case document of
 metadataFault :: Text -> Decoded a
 metadataFault detail =
   failure (RequestError InvalidClientMetadata Nothing detail :| [])
+
+pairsOfParams :: Params -> [(Text, Text)]
+pairsOfParams (Params m) = [(name, value) | (name, vs) <- Map.toAscList m, value <- vs]
