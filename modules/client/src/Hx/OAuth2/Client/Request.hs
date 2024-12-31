@@ -10,6 +10,7 @@ module Hx.OAuth2.Client.Request
   , credentialsHeader
   , bodyCredentials
   , verifierOf
+  , acceptReturn
   ) where
 
 import Data.Text (Text)
@@ -20,11 +21,12 @@ import Hx.OAuth2.Core.Scope (Scopes)
 import qualified Hx.OAuth2.Core.Scope as Scope
 import Data.ByteString (ByteString)
 import Hx.OAuth2.Core.Types
-  ( AuthorizationCode
-  , CodeChallenge (..)
+  ( CodeChallenge (..)
   , ClientId (..)
+  , AuthorizationCode (..)
   , ClientSecret (..)
   , CodeVerifier (..)
+  , Issuer (..)
   , DeviceCode
   , RefreshToken
   , ResourceIndicator (..)
@@ -143,3 +145,22 @@ credentialsHeader registration = case registeredStyle registration of
   _ -> Nothing
  where
   named (ClientId c) = c
+
+acceptReturn
+  :: Endpoints
+  -> StateValue
+  -> [(Text, Text)]
+  -> Either Text AuthorizationCode
+acceptReturn endpoints (StateValue expected) given = do
+  ensure "the answer carries a refusal" (lookup "error" given == Nothing)
+  ensure "the state does not match" (lookup "state" given == Just expected)
+  case lookup "iss" given of
+    Nothing -> pure ()
+    Just name ->
+      ensure "the answer names another server" (Issuer name == issuer)
+  case lookup "code" given of
+    Nothing -> Left "the answer carries no code"
+    Just code -> Right (AuthorizationCode code)
+ where
+  issuer = endpointIssuer endpoints
+  ensure reason holds = if holds then Right () else Left reason

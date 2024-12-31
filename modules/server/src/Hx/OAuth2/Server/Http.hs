@@ -214,12 +214,19 @@ answered environment given =
           case outcome of
             Left (Direct e) -> refuse e
             Left (ViaRedirect redirect state e) ->
-              redirected (appendQuery redirect (faultParams e state))
+              redirected
+                ( appendQuery
+                    redirect
+                    ( ("iss", named (environmentIssuer environment))
+                        : faultParams e state
+                    )
+                )
             Right granted ->
               redirected
                 ( appendQuery
                     (grantedRedirect granted)
                     ( ("code", reveal (grantedCode granted))
+                        : ("iss", named (environmentIssuer environment))
                         : stateParam (grantedState granted)
                     )
                 )
@@ -290,8 +297,6 @@ bound environment (Just compact) = do
       compact
   proof <- either refuse pure outcome
   pure (Just (proofThumbprint proof))
- where
-  named (Issuer name) = name
 
 tokenResponseOf :: Issued -> TokenResponse
 tokenResponseOf issued =
@@ -362,6 +367,9 @@ basicOf (Just raw) = case T.splitAt 6 raw of
 
 formDecode :: Text -> Text
 formDecode = TE.decodeUtf8 . urlDecode True . BC.pack . T.unpack
+
+named :: Issuer -> Text
+named (Issuer name) = name
 
 faultParams :: OAuthError -> Maybe StateValue -> [(Text, Text)]
 faultParams e state =

@@ -313,7 +313,10 @@ test-suite client-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: modules/client/test
   main-is:        Main.hs
-  other-modules:  Hx.OAuth2.Client.InteropTest
+  other-modules:
+    Hx.OAuth2.Client.InteropTest
+    Hx.OAuth2.Client.RequestTest
+
   build-depends:
     , base
     , hx-oauth2:client
