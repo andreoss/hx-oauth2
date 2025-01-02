@@ -20,6 +20,8 @@ import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Dpop (newReplayCache)
+import Hx.OAuth2.Server.Audit (silent)
+import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Limit (newFixedWindow)
 import Hx.OAuth2.Jose.Keys (keySetOf)
 import Hx.OAuth2.Jose.Sign (generateSigningKey)
@@ -122,6 +124,8 @@ seeded issuer identifier credential endpoint = do
       , environmentLimiter = limiter
       , environmentProofs = proofs
       , environmentPushed = pushed
+      , environmentAudit = silent
+      , environmentProbe = healthy
       , environmentKeys = keys
       , environmentIssuer = issuer
       }

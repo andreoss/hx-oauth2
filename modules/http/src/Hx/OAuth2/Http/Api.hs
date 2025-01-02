@@ -10,6 +10,7 @@ module Hx.OAuth2.Http.Api
   , RegistrationEndpoint
   , ForgetEndpoint
   , KeysEndpoint
+  , HealthEndpoint
   , MetadataEndpoint
   , Redirected
   , Issued'
@@ -33,6 +34,7 @@ import Hx.OAuth2.Http.Wire
   ( DeviceResponse
   , RegistrationResponse
   , PushedResponse
+  , HealthResponse
   , IntrospectionResponse
   , Metadata
   , TokenResponse
@@ -139,6 +141,9 @@ type ForgetEndpoint =
 type KeysEndpoint =
   "jwks" :> Verb 'GET 200 '[JwkSetJson] Published
 
+type HealthEndpoint =
+  "health" :> Verb 'GET 200 '[JSON] HealthResponse
+
 type MetadataEndpoint =
   ".well-known"
     :> "oauth-authorization-server"
@@ -155,6 +160,7 @@ type Api =
     :<|> RegistrationEndpoint
     :<|> ForgetEndpoint
     :<|> KeysEndpoint
+    :<|> HealthEndpoint
     :<|> MetadataEndpoint
 
 api :: Proxy Api

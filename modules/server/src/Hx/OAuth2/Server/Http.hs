@@ -86,6 +86,7 @@ import Hx.OAuth2.Http.Api
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
   , IntrospectionResponse (..)
+  , HealthResponse (..)
   , Metadata (..)
   , PushedResponse (..)
   , RegistrationResponse (..)
@@ -117,6 +118,13 @@ import Hx.OAuth2.Server.Trade (trade)
 import Hx.OAuth2.Server.Limit
   ( Allowance (..)
   , Limiter (..)
+  )
+import Hx.OAuth2.Server.Audit (Audit (..), Event (..))
+import Hx.OAuth2.Server.Health
+  ( Condition (..)
+  , Dependency (..)
+  , Probe (..)
+  , report
   )
 import Hx.OAuth2.Server.Pushed (Pushed (..), pull, push)
 import Hx.OAuth2.Server.Register
@@ -155,6 +163,8 @@ data Environment m = Environment
   , environmentDevices :: DeviceStore m
   , environmentLimiter :: Limiter m
   , environmentKeys :: KeySet
+  , environmentAudit :: Audit m
+  , environmentProbe :: Probe m
   , environmentProofs :: ReplayCache m
   , environmentPushed :: RequestStore m
   , environmentIssuer :: Issuer
@@ -175,6 +185,7 @@ handlers environment =
     :<|> registrationHandler environment
     :<|> forgetHandler environment
     :<|> keysHandler environment
+    :<|> healthHandler environment
     :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
@@ -263,6 +274,9 @@ tokenHandler environment header proof params = do
           poll vault (environmentDevices environment) lifetimes client request
         ExchangeGrant request -> trade vault lifetimes client request
       issued <- either refuse pure outcome
+      record
+        (environmentAudit environment)
+        (TokenIssued (clientIdentifier client) Nothing (grantTypeText (grantOf grant)))
       pure
         ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
         )
@@ -463,7 +477,13 @@ authenticated environment header params = do
       (environmentProofs environment)
       (environmentIssuer environment)
       presented
-  either refuse pure outcome
+  case outcome of
+    Left reason -> do
+      record
+        (environmentAudit environment)
+        (AuthenticationFailed (presentedClient presented))
+      refuse reason
+    Right client -> pure client
 
 admitted :: (Serving m) => Environment m -> ClientId -> m ()
 admitted environment (ClientId key) = do
@@ -561,6 +581,22 @@ deviceResponseOf (Issuer name) began =
   UserCode shown = beganUserCode began
   verification = name <> "/device"
   secondsOf (Seconds n) = n
+
+healthHandler :: (Serving m) => Environment m -> m HealthResponse
+healthHandler environment = do
+  found <- probes (environmentProbe environment)
+  pure
+    HealthResponse
+      { healthReady = report found
+      , healthDependencies =
+          [ (dependencyName one, rendered (dependencyCondition one))
+          | one <- found
+          ]
+      }
+ where
+  rendered condition = case condition of
+    Ready -> "pass"
+    Failing reason -> "fail: " <> reason
 
 pushedHandler
   :: (Serving m) => Environment m -> Maybe Text -> Params -> m Accepted

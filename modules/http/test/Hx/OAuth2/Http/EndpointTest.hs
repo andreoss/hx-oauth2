@@ -27,9 +27,10 @@ import Hx.OAuth2.Core.Types
   )
 import Hx.OAuth2.Http.Wire
   ( DeviceResponse (..)
+  , ErrorResponse (..)
+  , HealthResponse (..)
   , PushedResponse (..)
   , RegistrationResponse (..)
-  , ErrorResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
   , TokenResponse (..)
@@ -39,6 +40,8 @@ import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
 import Hx.OAuth2.Server.Dpop (newReplayCache)
+import Hx.OAuth2.Server.Audit (silent)
+import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
 import Hx.OAuth2.Server.Mint (signed)
 import Jose.Jwa (JwsAlg (..))
@@ -134,6 +137,8 @@ environment key = do
       , environmentLimiter = unlimited
       , environmentProofs = proofs
       , environmentPushed = pushed
+      , environmentAudit = silent
+      , environmentProbe = healthy
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       }
@@ -265,6 +270,7 @@ tests =
         [grantsToTheClientItself key, refusesAWiderDirectScope key]
     , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
     , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
+    , testGroup "health" [answersAboutItsHealth key]
     , testGroup "limit" [refusesTheOverEager key]
     , testGroup
         "profile"
@@ -930,3 +936,10 @@ escaped = T.concatMap replace'
   replace' c
     | c == ':' = "%3A"
     | otherwise = T.singleton c
+
+answersAboutItsHealth :: IO SigningKey -> TestTree
+answersAboutItsHealth key = testCase "the server says whether it can answer" $
+  withServer key $ \manager port -> do
+    answer <- get' manager port "/health"
+    (answerStatus answer, fmap healthReady (decode (answerBody answer)))
+      @?= (200, Just True)

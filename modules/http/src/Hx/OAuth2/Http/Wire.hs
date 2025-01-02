@@ -6,9 +6,11 @@ module Hx.OAuth2.Http.Wire
   , DeviceResponse (..)
   , RegistrationResponse (..)
   , PushedResponse (..)
+  , HealthResponse (..)
   , errorResponseOf
   ) where
 
+import Data.Aeson.Key (fromText)
 import Data.Aeson
   ( FromJSON (..)
   , ToJSON (..)
@@ -18,7 +20,6 @@ import Data.Aeson
   , (.:?)
   , (.=)
   )
-import Data.Aeson.Key (fromText)
 import Data.Aeson.Types (Pair)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
@@ -269,3 +270,22 @@ instance ToJSON PushedResponse where
 instance FromJSON PushedResponse where
   parseJSON = withObject "PushedResponse" $ \o ->
     PushedResponse <$> o .: "request_uri" <*> o .: "expires_in"
+
+data HealthResponse = HealthResponse
+  { healthReady :: Bool
+  , healthDependencies :: [(Text, Text)]
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON HealthResponse where
+  toJSON r =
+    object
+      [ "status" .= (if healthReady r then "pass" else "fail" :: Text)
+      , "checks"
+          .= object [fromText name .= condition | (name, condition) <- healthDependencies r]
+      ]
+
+instance FromJSON HealthResponse where
+  parseJSON = withObject "HealthResponse" $ \o -> do
+    status <- o .: "status"
+    pure (HealthResponse (status == ("pass" :: Text)) [])

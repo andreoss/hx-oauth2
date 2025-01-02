@@ -1,0 +1,53 @@
+module Hx.OAuth2.Server.AuditTest (tests) where
+
+import Hx.OAuth2.Core.Types (ClientId (..))
+import Hx.OAuth2.Server.Audit
+import Hx.OAuth2.Server.Health
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (testCase, (@?=))
+
+tests :: TestTree
+tests =
+  testGroup
+    "observation"
+    [ keepsWhatHappened
+    , keepsTheOrder
+    , silentKeepsNothing
+    , readyWhenNothingFails
+    , notReadyWhenSomethingFails
+    , healthyLeansOnNothing
+    ]
+
+keepsWhatHappened :: TestTree
+keepsWhatHappened = testCase "an event is kept" $ do
+  (audit, kept) <- collected
+  record audit (TokenWithdrawn (ClientId "web"))
+  kept' <- kept
+  kept' @?= [TokenWithdrawn (ClientId "web")]
+
+keepsTheOrder :: TestTree
+keepsTheOrder = testCase "events are kept in order" $ do
+  (audit, kept) <- collected
+  record audit (ClientRegistered (ClientId "one"))
+  record audit (ClientRegistered (ClientId "two"))
+  kept' <- kept
+  kept' @?= [ClientRegistered (ClientId "one"), ClientRegistered (ClientId "two")]
+
+silentKeepsNothing :: TestTree
+silentKeepsNothing = testCase "the silent sink keeps nothing" $ do
+  record silent (GrantReplayed (ClientId "web"))
+  () @?= ()
+
+readyWhenNothingFails :: TestTree
+readyWhenNothingFails = testCase "everything ready is ready" $
+  report [Dependency "store" Ready] @?= True
+
+notReadyWhenSomethingFails :: TestTree
+notReadyWhenSomethingFails = testCase "one failing is not ready" $
+  report [Dependency "store" Ready, Dependency "keys" (Failing "gone")]
+    @?= False
+
+healthyLeansOnNothing :: TestTree
+healthyLeansOnNothing = testCase "a server that leans on nothing is ready" $ do
+  found <- probes healthy
+  report found @?= True

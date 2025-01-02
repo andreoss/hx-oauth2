@@ -137,11 +137,13 @@ library server
   visibility:     public
   hs-source-dirs: modules/server/src
   exposed-modules:
+    Hx.OAuth2.Server.Audit
     Hx.OAuth2.Server.Authorize
     Hx.OAuth2.Server.ClientAuth
     Hx.OAuth2.Server.Consent
     Hx.OAuth2.Server.Device
     Hx.OAuth2.Server.Dpop
+    Hx.OAuth2.Server.Health
     Hx.OAuth2.Server.Http
     Hx.OAuth2.Server.Inspect
     Hx.OAuth2.Server.Issue
@@ -234,6 +236,7 @@ test-suite server-test
   main-is:        Main.hs
   other-modules:
     Hx.OAuth2.Server.AssertionTest
+    Hx.OAuth2.Server.AuditTest
     Hx.OAuth2.Server.AuthorizeTest
     Hx.OAuth2.Server.ClientAuthTest
     Hx.OAuth2.Server.Fake

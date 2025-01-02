@@ -41,6 +41,8 @@ import Hx.OAuth2.Jose.Sign (generateSigningKey)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Audit (silent)
+import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Limit (unlimited)
 import Hx.OAuth2.Server.Mint (signed)
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
@@ -146,6 +148,8 @@ served key port = do
       , environmentLimiter = unlimited
       , environmentProofs = proofs
       , environmentPushed = pushed
+      , environmentAudit = silent
+      , environmentProbe = healthy
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuerAt port
       }
