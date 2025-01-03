@@ -85,11 +85,15 @@ library store
   exposed-modules:
     Hx.OAuth2.Store.Memory
     Hx.OAuth2.Store.Ports
+    Hx.OAuth2.Store.Relational
 
   build-depends:
+    , aeson
     , base
+    , bytestring
     , containers
     , hx-oauth2:core
+    , sqlite-simple    >=0.4 && <0.5
     , stm              >=2.5 && <2.6
     , text
 
@@ -220,14 +224,20 @@ test-suite store-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: modules/store/test
   main-is:        Main.hs
-  other-modules:  Hx.OAuth2.Store.MemoryTest
+  other-modules:
+    Hx.OAuth2.Store.MemoryTest
+    Hx.OAuth2.Store.RelationalTest
+
   build-depends:
+    , aeson
     , base
     , bytestring
+    , directory
     , hx-oauth2:core
     , hx-oauth2:store
     , tasty
     , tasty-hunit
+    , temporary
 
 test-suite server-test
   import:         lang
