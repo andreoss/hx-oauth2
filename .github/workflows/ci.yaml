@@ -1,0 +1,60 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ghc: ["9.8", "9.10"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ matrix.ghc }}
+          cabal-version: latest
+      - run: cabal update
+      - run: cabal build all
+      - run: cabal test all
+
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.10"
+          cabal-version: latest
+      - run: cabal update
+      - run: ./bin/coverage
+
+  shape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.10"
+          cabal-version: latest
+      - run: cabal install hlint fourmolu
+      - run: hlint modules example
+      - run: fourmolu --mode check $(find modules example -name '*.hs')
+
+  oracles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.10"
+          cabal-version: latest
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - run: cabal update
+      - run: ./bin/cross-test
+      - run: ./bin/cross-test-client

@@ -363,3 +363,20 @@ executable hx-oauth2-interop
     , text
 
   ghc-options:    -threaded -rtsopts
+
+executable hx-oauth2-admin
+  import:         lang
+  hs-source-dirs: modules/host/admin
+  main-is:        Main.hs
+  build-depends:
+    , aeson
+    , base
+    , bytestring
+    , hx-oauth2:core
+    , hx-oauth2:jose
+    , hx-oauth2:store
+    , jose-jwt
+    , text
+    , time
+
+  ghc-options:    -threaded -rtsopts

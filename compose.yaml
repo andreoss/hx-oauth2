@@ -1,0 +1,13 @@
+services:
+  authorization-server:
+    build: .
+    environment:
+      OAUTH2_PORT: "8080"
+      OAUTH2_ISSUER: "http://127.0.0.1:8080"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/hx-oauth2-admin", "keys", "generate"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
