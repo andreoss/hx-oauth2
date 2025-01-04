@@ -11,6 +11,7 @@ import qualified Hx.OAuth2.Server.InspectTest as InspectTest
 import qualified Hx.OAuth2.Server.LimitTest as LimitTest
 import qualified Hx.OAuth2.Server.RegisterTest as RegisterTest
 import qualified Hx.OAuth2.Server.RenewTest as RenewTest
+import qualified Hx.OAuth2.Server.ThreatTest as ThreatTest
 import qualified Hx.OAuth2.Server.TokenTest as TokenTest
 import qualified Hx.OAuth2.Server.TradeTest as TradeTest
 import Test.Tasty (defaultMain, testGroup)
@@ -33,5 +34,6 @@ main =
         , AssertionTest.tests
         , RegisterTest.tests
         , AuditTest.tests
+        , ThreatTest.tests
         ]
     )
