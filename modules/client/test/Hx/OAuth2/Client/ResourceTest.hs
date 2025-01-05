@@ -1,10 +1,20 @@
 module Hx.OAuth2.Client.ResourceTest (tests) where
 
+import Data.Aeson (Value (..), decodeStrict)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Text (Text)
 import qualified Data.Text as T
+import Hx.OAuth2.Client.Proof (proofFor)
 import Hx.OAuth2.Client.Resource
+import Hx.OAuth2.Core.Time (Instant (..))
+import Hx.OAuth2.Core.Types (Jti (..))
+import Hx.OAuth2.Jose.Base64 (decodeBase64Url)
+import Hx.OAuth2.Jose.Keys (SigningKey, publishedKey)
+import Hx.OAuth2.Jose.Sign (generateSigningKey, verifyWithKey)
+import Jose.Jwa (JwsAlg (..))
 import qualified Hx.OAuth2.Core.Scope as Scope
-import Test.Tasty (TestTree, testGroup)
+import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
 tests :: TestTree
@@ -18,6 +28,7 @@ tests =
         , takesNothingElse
         , takesNothingWhenAbsent
         ]
+    , proofTests
     , testGroup
         "challenge"
         [ namesTheRealm
@@ -76,3 +87,71 @@ saysLittleWhenNoneWasOffered :: TestTree
 saysLittleWhenNoneWasOffered = testCase "no fault is named when none is known" $
   renderChallenge (Challenge Nothing "a credential is needed" Scope.empty)
     @?= "Bearer realm=\"resource\""
+
+proofTests :: TestTree
+proofTests =
+  withResource (generateSigningKey 256 "client" RS256) (const (pure ())) $ \key ->
+    testGroup
+      "proof"
+      [ namesTheKeyItWasMadeWith key
+      , namesTheCall key
+      , carriesANonceWhenAsked key
+      , verifiesUnderItsOwnKey key
+      ]
+
+made :: IO SigningKey -> Maybe Text -> IO Text
+made held nonce = do
+  key <- held
+  pure $
+    either
+      (const "")
+      id
+      (proofFor key "POST" "https://issuer.example/token" nonce (Jti "one") (Instant 1000))
+
+claimsOfProof :: Text -> Maybe Value
+claimsOfProof compact = case T.splitOn "." compact of
+  [_, payload, _] -> do
+    raw <- either (const Nothing) Just (decodeBase64Url payload)
+    decodeStrict raw
+  _ -> Nothing
+
+headerOfProof :: Text -> Maybe Value
+headerOfProof compact = case T.splitOn "." compact of
+  rendered : _ -> do
+    raw <- either (const Nothing) Just (decodeBase64Url rendered)
+    decodeStrict raw
+  _ -> Nothing
+
+memberOf :: Text -> Value -> Maybe Value
+memberOf name (Object members) = KeyMap.lookup (Key.fromText name) members
+memberOf _ _ = Nothing
+
+namesTheKeyItWasMadeWith :: IO SigningKey -> TestTree
+namesTheKeyItWasMadeWith held = testCase "the header carries the key" $ do
+  compact <- made held Nothing
+  fmap (fmap (const ()) . memberOf "jwk") (headerOfProof compact)
+    @?= Just (Just ())
+
+namesTheCall :: IO SigningKey -> TestTree
+namesTheCall held = testCase "the proof names the call it is for" $ do
+  compact <- made held Nothing
+  fmap (\c -> (memberOf "htm" c, memberOf "htu" c)) (claimsOfProof compact)
+    @?= Just
+      ( Just (String "POST")
+      , Just (String "https://issuer.example/token")
+      )
+
+carriesANonceWhenAsked :: IO SigningKey -> TestTree
+carriesANonceWhenAsked held = testCase "a nonce is carried when one is given" $ do
+  compact <- made held (Just "from-the-server")
+  fmap (memberOf "nonce") (claimsOfProof compact)
+    @?= Just (Just (String "from-the-server"))
+
+verifiesUnderItsOwnKey :: IO SigningKey -> TestTree
+verifiesUnderItsOwnKey held = testCase "the proof verifies under its own key" $ do
+  key <- held
+  compact <- made held Nothing
+  fmap (fmap (const ()) . memberOf "jti") (asRight (verifyWithKey (publishedKey key) (Just "dpop+jwt") compact))
+    @?= Just (Just ())
+ where
+  asRight = either (const Nothing) Just

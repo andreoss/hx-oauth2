@@ -123,6 +123,7 @@ library client
   exposed-modules:
     Hx.OAuth2.Client.Endpoints
     Hx.OAuth2.Client.Http
+    Hx.OAuth2.Client.Proof
     Hx.OAuth2.Client.Request
     Hx.OAuth2.Client.Resource
 
@@ -130,10 +131,10 @@ library client
     , aeson
     , base
     , bytestring
+    , case-insensitive
     , hx-oauth2:core
     , hx-oauth2:http
     , hx-oauth2:jose
-    , case-insensitive
     , http-client
     , http-types
     , text
@@ -336,6 +337,7 @@ test-suite client-test
     Hx.OAuth2.Client.ResourceTest
 
   build-depends:
+    , aeson
     , base
     , hx-oauth2:client
     , hx-oauth2:core
