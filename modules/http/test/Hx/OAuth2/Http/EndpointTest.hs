@@ -33,6 +33,7 @@ import Hx.OAuth2.Http.Wire
   , RegistrationResponse (..)
   , IntrospectionResponse (..)
   , Metadata (..)
+  , ResourceMetadata (..)
   , TokenResponse (..)
   )
 import Hx.OAuth2.Jose.Digest (hashSecret)
@@ -271,6 +272,7 @@ tests =
     , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
     , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
     , testGroup "health" [answersAboutItsHealth key]
+    , testGroup "resource" [describesTheResource key]
     , testGroup "limit" [refusesTheOverEager key]
     , testGroup
         "profile"
@@ -943,3 +945,14 @@ answersAboutItsHealth key = testCase "the server says whether it can answer" $
     answer <- get' manager port "/health"
     (answerStatus answer, fmap healthReady (decode (answerBody answer)))
       @?= (200, Just True)
+
+describesTheResource :: IO SigningKey -> TestTree
+describesTheResource key = testCase "the guarded resource is described" $
+  withServer key $ \manager port -> do
+    answer <- get' manager port "/.well-known/oauth-protected-resource"
+    let document = decode (answerBody answer)
+    ( answerStatus answer
+      , fmap resourceAuthorizationServers document
+      , fmap resourceBearerMethods document
+      )
+      @?= (200, Just ["http://127.0.0.1"], Just ["header"])

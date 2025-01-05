@@ -79,6 +79,7 @@ import Hx.OAuth2.Http.Api
   , Issued'
   , Accepted
   , Enrolled
+  , Guarded
   , Published
   , Redirected
   , Withdrawn
@@ -90,6 +91,7 @@ import Hx.OAuth2.Http.Wire
   , Metadata (..)
   , PushedResponse (..)
   , RegistrationResponse (..)
+  , ResourceMetadata (..)
   , TokenResponse (..)
   , errorResponseOf
   )
@@ -186,6 +188,7 @@ handlers environment =
     :<|> forgetHandler environment
     :<|> keysHandler environment
     :<|> healthHandler environment
+    :<|> resourceHandler environment
     :<|> metadataHandler environment
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
@@ -581,6 +584,19 @@ deviceResponseOf (Issuer name) began =
   UserCode shown = beganUserCode began
   verification = name <> "/device"
   secondsOf (Seconds n) = n
+
+resourceHandler :: (Serving m) => Environment m -> m Guarded
+resourceHandler environment =
+  pure
+    ( addHeader
+        "public, max-age=3600"
+        ResourceMetadata
+          { resourceIdentifier = named (environmentIssuer environment)
+          , resourceAuthorizationServers = [named (environmentIssuer environment)]
+          , resourceScopes = []
+          , resourceBearerMethods = ["header"]
+          }
+    )
 
 healthHandler :: (Serving m) => Environment m -> m HealthResponse
 healthHandler environment = do

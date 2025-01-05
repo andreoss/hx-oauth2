@@ -7,6 +7,7 @@ module Hx.OAuth2.Http.Wire
   , RegistrationResponse (..)
   , PushedResponse (..)
   , HealthResponse (..)
+  , ResourceMetadata (..)
   , errorResponseOf
   ) where
 
@@ -289,3 +290,28 @@ instance FromJSON HealthResponse where
   parseJSON = withObject "HealthResponse" $ \o -> do
     status <- o .: "status"
     pure (HealthResponse (status == ("pass" :: Text)) [])
+
+data ResourceMetadata = ResourceMetadata
+  { resourceIdentifier :: Text
+  , resourceAuthorizationServers :: [Text]
+  , resourceScopes :: [Text]
+  , resourceBearerMethods :: [Text]
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON ResourceMetadata where
+  toJSON r =
+    object
+      [ "resource" .= resourceIdentifier r
+      , "authorization_servers" .= resourceAuthorizationServers r
+      , "scopes_supported" .= resourceScopes r
+      , "bearer_methods_supported" .= resourceBearerMethods r
+      ]
+
+instance FromJSON ResourceMetadata where
+  parseJSON = withObject "ResourceMetadata" $ \o ->
+    ResourceMetadata
+      <$> o .: "resource"
+      <*> o .: "authorization_servers"
+      <*> o .: "scopes_supported"
+      <*> o .: "bearer_methods_supported"

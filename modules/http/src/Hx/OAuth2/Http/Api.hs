@@ -11,6 +11,7 @@ module Hx.OAuth2.Http.Api
   , ForgetEndpoint
   , KeysEndpoint
   , HealthEndpoint
+  , ResourceEndpoint
   , MetadataEndpoint
   , Redirected
   , Issued'
@@ -21,6 +22,7 @@ module Hx.OAuth2.Http.Api
   , Enrolled
   , Accepted
   , Described
+  , Guarded
   , api
   ) where
 
@@ -35,6 +37,7 @@ import Hx.OAuth2.Http.Wire
   , RegistrationResponse
   , PushedResponse
   , HealthResponse
+  , ResourceMetadata
   , IntrospectionResponse
   , Metadata
   , TokenResponse
@@ -81,6 +84,9 @@ type Enrolled =
 
 type Published =
   Headers '[Header "Cache-Control" Text] Value
+
+type Guarded =
+  Headers '[Header "Cache-Control" Text] ResourceMetadata
 
 type Described =
   Headers '[Header "Cache-Control" Text] Metadata
@@ -141,6 +147,11 @@ type ForgetEndpoint =
 type KeysEndpoint =
   "jwks" :> Verb 'GET 200 '[JwkSetJson] Published
 
+type ResourceEndpoint =
+  ".well-known"
+    :> "oauth-protected-resource"
+    :> Verb 'GET 200 '[JSON] Guarded
+
 type HealthEndpoint =
   "health" :> Verb 'GET 200 '[JSON] HealthResponse
 
@@ -161,6 +172,7 @@ type Api =
     :<|> ForgetEndpoint
     :<|> KeysEndpoint
     :<|> HealthEndpoint
+    :<|> ResourceEndpoint
     :<|> MetadataEndpoint
 
 api :: Proxy Api
