@@ -5,15 +5,41 @@ runnable service second.
 
 == Shape
 - `core` is pure: typed identifiers, request decoders, the error model, the
-  scope algebra and the ports for time and entropy.
-- `jose` adapts an audited JOSE implementation; no primitive is written here.
-- `store` holds the persistence ports and their adapters.
-- `http` describes the endpoints; `server` interprets them; `client` speaks to
-  them.
-- `host` wires a runnable service from the parts.
+  scope algebra, redirection rules and the ports for time and entropy.
+- `jose` adapts an audited implementation: digests, base64url, signing,
+  verification, key sets and thumbprints. No primitive is written here.
+- `store` holds the persistence ports with an in-memory and a relational
+  adapter behind them.
+- `http` describes the endpoints and renders every document.
+- `server` decides: client authentication, grants, issuance, inspection,
+  withdrawal, registration and the rules each of them keeps.
+- `client` speaks to a server, and guards a resource on the way back.
+- `host` wires a development service and the operator commands.
 
-== Status
-Under construction. The backlog drives the order of work.
+== What it runs
+- Authorization code with proof key, which is demanded of every client.
+- Refresh with rotation; a reuse revokes the whole lineage.
+- Client credentials, device authorization and token exchange.
+- Inspection, withdrawal, dynamic registration and pushed requests.
+- Opaque or signed access tokens, published under a key set of its own.
+- Proof of possession, bound into the token and replay-checked.
+
+== Running it
+[source,sh]
+----
+cabal build all
+cabal test all
+./bin/coverage
+./bin/cross-test          # an independent client drives this server
+./bin/cross-test-client   # this client drives an independent server
+cabal run hx-oauth2-dev
+cabal run hx-oauth2-admin -- schema apply oauth2.db
+----
+
+== Using it
+The core depends on base and a small set of core libraries. Effects reach the
+edges only: time, entropy, consent, audit, rate limiting and persistence are
+ports, and a host supplies whichever adapters suit it.
 
 == Licence
 
