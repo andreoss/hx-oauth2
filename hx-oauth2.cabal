@@ -157,6 +157,7 @@ library server
     Hx.OAuth2.Server.Issue
     Hx.OAuth2.Server.Limit
     Hx.OAuth2.Server.Mint
+    Hx.OAuth2.Server.Observe
     Hx.OAuth2.Server.Pushed
     Hx.OAuth2.Server.Register
     Hx.OAuth2.Server.Runtime
@@ -172,11 +173,13 @@ library server
     , hx-oauth2:jose
     , hx-oauth2:store
     , containers
+    , case-insensitive
     , http-types      >=0.12 && <0.13
     , mtl
-    , stm
     , servant-server  >=0.20.3 && <0.21
+    , stm
     , text
+    , wai              >=3.2 && <3.3
 
 test-suite core-test
   import:         lang
@@ -275,6 +278,7 @@ test-suite server-test
     , hx-oauth2:server
     , hx-oauth2:store
     , jose-jwt
+    , containers
     , tasty
     , tasty-hunit
     , text

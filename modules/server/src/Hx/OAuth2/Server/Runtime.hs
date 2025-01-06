@@ -12,6 +12,7 @@ import Hx.OAuth2.Core.Time (Instant, MonadClock (..))
 import Hx.OAuth2.Http.Api (api)
 import Hx.OAuth2.Jose.Entropy ()
 import Hx.OAuth2.Server.Http (Environment, handlers)
+import Hx.OAuth2.Server.Observe (correlated)
 import Servant (
   Application,
   Handler,
@@ -37,4 +38,4 @@ instance MonadEntropy App where
 
 application :: Environment App -> Application
 application environment =
-  serve api (hoistServer api runApp (handlers environment))
+  correlated (serve api (hoistServer api runApp (handlers environment)))

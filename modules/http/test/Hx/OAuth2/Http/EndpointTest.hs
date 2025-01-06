@@ -50,6 +50,7 @@ import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
 import Hx.OAuth2.Server.Mint (signed)
+import Hx.OAuth2.Server.Observe (uncounted)
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Store.Memory (
@@ -143,6 +144,7 @@ environment key = do
       , environmentPushed = pushed
       , environmentAudit = silent
       , environmentProbe = healthy
+      , environmentMeter = uncounted
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       }
@@ -274,7 +276,7 @@ tests =
           [grantsToTheClientItself key, refusesAWiderDirectScope key]
       , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
       , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
-      , testGroup "health" [answersAboutItsHealth key]
+      , testGroup "health" [answersAboutItsHealth key, carriesTheCorrelation key]
       , testGroup "resource" [describesTheResource key]
       , testGroup "limit" [refusesTheOverEager key]
       , testGroup
@@ -964,3 +966,9 @@ describesTheResource key = testCase "the guarded resource is described" $
       , fmap resourceBearerMethods document
       )
       @?= (200, Just ["http://127.0.0.1"], Just ["header"])
+
+carriesTheCorrelation :: IO SigningKey -> TestTree
+carriesTheCorrelation key = testCase "an identifier is carried back" $
+  withServer key $ \manager port -> do
+    answer <- getWith manager port "/health" [("X-Request-Id", "one")]
+    lookup "x-request-id" (answerHeaders answer) @?= Just "one"

@@ -45,6 +45,7 @@ import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Limit (unlimited)
 import Hx.OAuth2.Server.Mint (signed)
+import Hx.OAuth2.Server.Observe (uncounted)
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Store.Memory (
@@ -151,6 +152,7 @@ served key port = do
       , environmentPushed = pushed
       , environmentAudit = silent
       , environmentProbe = healthy
+      , environmentMeter = uncounted
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuerAt port
       }

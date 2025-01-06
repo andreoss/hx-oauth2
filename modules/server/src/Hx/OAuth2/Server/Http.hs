@@ -132,6 +132,7 @@ import Hx.OAuth2.Server.Limit (
   Allowance (..),
   Limiter (..),
  )
+import Hx.OAuth2.Server.Observe (Meter (..))
 import Hx.OAuth2.Server.Pushed (Pushed (..), pull, push)
 import Hx.OAuth2.Server.Register (
   Registered (..),
@@ -167,6 +168,7 @@ data Environment m = Environment
   , environmentKeys :: KeySet
   , environmentAudit :: Audit m
   , environmentProbe :: Probe m
+  , environmentMeter :: Meter m
   , environmentProofs :: ReplayCache m
   , environmentPushed :: RequestStore m
   , environmentIssuer :: Issuer
@@ -280,6 +282,7 @@ tokenHandler environment header proof params = do
       record
         (environmentAudit environment)
         (TokenIssued (clientIdentifier client) Nothing (grantTypeText (grantOf grant)))
+      counted (environmentMeter environment) "token" (grantTypeText (grantOf grant))
       pure
         (addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued)))
  where
@@ -484,6 +487,7 @@ authenticated environment header params = do
       record
         (environmentAudit environment)
         (AuthenticationFailed (presentedClient presented))
+      counted (environmentMeter environment) "authentication" "refused"
       refuse reason
     Right client -> pure client
 

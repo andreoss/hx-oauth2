@@ -29,6 +29,7 @@ import Hx.OAuth2.Server.Health (healthy)
 import Hx.OAuth2.Server.Http (Environment (..), handlers)
 import Hx.OAuth2.Server.Limit (newFixedWindow)
 import Hx.OAuth2.Server.Mint (signed)
+import Hx.OAuth2.Server.Observe (uncounted)
 import Hx.OAuth2.Server.Runtime (App, runApp)
 import Hx.OAuth2.Server.Token (Vault (..))
 import Hx.OAuth2.Store.Memory (
@@ -128,6 +129,7 @@ seeded issuer identifier credential endpoint = do
       , environmentPushed = pushed
       , environmentAudit = silent
       , environmentProbe = healthy
+      , environmentMeter = uncounted
       , environmentKeys = keys
       , environmentIssuer = issuer
       }

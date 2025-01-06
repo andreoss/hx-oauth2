@@ -1,8 +1,10 @@
 module Hx.OAuth2.Server.AuditTest (tests) where
 
+import Data.Map.Strict qualified as Map
 import Hx.OAuth2.Core.Types (ClientId (..))
 import Hx.OAuth2.Server.Audit
 import Hx.OAuth2.Server.Health
+import Hx.OAuth2.Server.Observe
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -16,6 +18,7 @@ tests =
     , readyWhenNothingFails
     , notReadyWhenSomethingFails
     , healthyLeansOnNothing
+    , meterTests
     ]
 
 keepsWhatHappened :: TestTree
@@ -53,3 +56,33 @@ healthyLeansOnNothing :: TestTree
 healthyLeansOnNothing = testCase "a server that leans on nothing is ready" $ do
   found <- probes healthy
   report found @?= True
+
+meterTests :: TestTree
+meterTests =
+  testGroup
+    "counters"
+    [ countsWhatWasAnswered
+    , countsEachOutcomeApart
+    , uncountedCountsNothing
+    ]
+
+countsWhatWasAnswered :: TestTree
+countsWhatWasAnswered = testCase "an answer is counted" $ do
+  (meter, counts) <- newCounters
+  counted meter "token" "authorization_code"
+  counted meter "token" "authorization_code"
+  held <- counts
+  Map.lookup ("token", "authorization_code") held @?= Just 2
+
+countsEachOutcomeApart :: TestTree
+countsEachOutcomeApart = testCase "each outcome is counted apart" $ do
+  (meter, counts) <- newCounters
+  counted meter "token" "authorization_code"
+  counted meter "token" "refresh_token"
+  held <- counts
+  Map.size held @?= 2
+
+uncountedCountsNothing :: TestTree
+uncountedCountsNothing = testCase "the open meter counts nothing" $ do
+  counted uncounted "token" "authorization_code"
+  () @?= ()
