@@ -1,161 +1,161 @@
-module Hx.OAuth2.Server.Http
-  ( Environment (..)
-  , handlers
-  , tokenResponseOf
-  ) where
+module Hx.OAuth2.Server.Http (
+  Environment (..),
+  handlers,
+  tokenResponseOf,
+) where
 
 import Control.Monad (unless)
 import Control.Monad.Error.Class (MonadError (..))
-import qualified Data.ByteString.Char8 as BC
-import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import Hx.OAuth2.Core.Client
-  ( Client (..)
-  , GrantType (..)
-  , allowsGrant
-  , authMethodText
-  , grantTypeText
-  , lifetimesFor
-  )
-import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode
-      ( AccessDenied
-      , InvalidClient
-      , InvalidRequest
-      , InvalidToken
-      , TemporarilyUnavailable
-      , UnauthorizedClient
-      )
-  , OAuthError (..)
-  , describe
-  , errorCodeText
-  , errorStatus
-  , oauthError
-  )
-import Hx.OAuth2.Core.Redirect (appendQuery, redirectValue)
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , DeviceRequest (..)
-  , Params
-  , RefreshRequest (..)
-  , TokenRequest (..)
-  , TokenRequest (..)
-  , decodeAuthorizationRequest
-  , decodeDeviceAuthorization
-  , decodeRegistration
-  , decodeTokenPresentation
-  , decodeTokenRequest
-  , fromPairs
-  , pairsOfParams
-  , paramValue
-  , toOAuthError
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time
-  ( Instant (..)
-  , Lifetimes
-  , MonadClock (..)
-  , Seconds (..)
-  )
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , Issuer (..)
-  , RedirectUri (..)
-  , ResourceIndicator (..)
-  , UserCode (..)
-  , Sensitive (..)
-  , StateValue (..)
-  , Subject (..)
-  )
-import Hx.OAuth2.Core.Validation (Validation (..))
-import Hx.OAuth2.Http.Api
-  ( Api
-  , Begun
-  , Described
-  , Inspected
-  , Issued'
-  , Accepted
-  , Enrolled
-  , Guarded
-  , Published
-  , Redirected
-  , Withdrawn
-  )
-import Hx.OAuth2.Http.Wire
-  ( DeviceResponse (..)
-  , IntrospectionResponse (..)
-  , HealthResponse (..)
-  , Metadata (..)
-  , PushedResponse (..)
-  , RegistrationResponse (..)
-  , ResourceMetadata (..)
-  , TokenResponse (..)
-  , errorResponseOf
-  )
 import Data.Aeson (Value (..), decodeStrict, encode)
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Bifunctor (bimap)
+import Data.ByteString.Char8 qualified as BC
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Hx.OAuth2.Core.Client (
+  Client (..),
+  GrantType (..),
+  allowsGrant,
+  authMethodText,
+  grantTypeText,
+  lifetimesFor,
+ )
+import Hx.OAuth2.Core.Entropy (MonadEntropy)
+import Hx.OAuth2.Core.Error (
+  ErrorCode (
+    AccessDenied,
+    InvalidClient,
+    InvalidRequest,
+    InvalidToken,
+    TemporarilyUnavailable,
+    UnauthorizedClient
+  ),
+  OAuthError (..),
+  describe,
+  errorCodeText,
+  errorStatus,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Redirect (appendQuery, redirectValue)
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  DeviceRequest (..),
+  Params,
+  RefreshRequest (..),
+  TokenRequest (..),
+  decodeAuthorizationRequest,
+  decodeDeviceAuthorization,
+  decodeRegistration,
+  decodeTokenPresentation,
+  decodeTokenRequest,
+  fromPairs,
+  pairsOfParams,
+  paramValue,
+  toOAuthError,
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Time (
+  Instant (..),
+  Lifetimes,
+  MonadClock (..),
+  Seconds (..),
+ )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  Issuer (..),
+  RedirectUri (..),
+  ResourceIndicator (..),
+  Sensitive (..),
+  StateValue (..),
+  Subject (..),
+  UserCode (..),
+ )
+import Hx.OAuth2.Core.Validation (Validation (..))
+import Hx.OAuth2.Http.Api (
+  Accepted,
+  Api,
+  Begun,
+  Described,
+  Enrolled,
+  Guarded,
+  Inspected,
+  Issued',
+  Published,
+  Redirected,
+  Withdrawn,
+ )
+import Hx.OAuth2.Http.Wire (
+  DeviceResponse (..),
+  HealthResponse (..),
+  IntrospectionResponse (..),
+  Metadata (..),
+  PushedResponse (..),
+  RegistrationResponse (..),
+  ResourceMetadata (..),
+  TokenResponse (..),
+  errorResponseOf,
+ )
 import Hx.OAuth2.Jose.Base64 (decodeBase64, decodeBase64Url)
 import Hx.OAuth2.Jose.Keys (KeySet, renderKeySet)
-import Hx.OAuth2.Server.Authorize
-  ( Granted (..)
-  , Refusal (..)
-  , authorize
-  )
-import Hx.OAuth2.Server.ClientAuth
-  ( Presented (..)
-  , authenticate
-  , presentedClient
-  )
+import Hx.OAuth2.Server.Audit (Audit (..), Event (..))
+import Hx.OAuth2.Server.Authorize (
+  Granted (..),
+  Refusal (..),
+  authorize,
+ )
+import Hx.OAuth2.Server.ClientAuth (
+  Presented (..),
+  authenticate,
+  presentedClient,
+ )
 import Hx.OAuth2.Server.Consent (Consent (..))
 import Hx.OAuth2.Server.Device (Began (..), begin, poll)
-import Hx.OAuth2.Server.Dpop
-  ( Proof (..)
-  , ReplayCache
-  , checkProof
-  )
-import Hx.OAuth2.Server.Trade (trade)
-import Hx.OAuth2.Server.Limit
-  ( Allowance (..)
-  , Limiter (..)
-  )
-import Hx.OAuth2.Server.Audit (Audit (..), Event (..))
-import Hx.OAuth2.Server.Health
-  ( Condition (..)
-  , Dependency (..)
-  , Probe (..)
-  , report
-  )
+import Hx.OAuth2.Server.Dpop (
+  Proof (..),
+  ReplayCache,
+  checkProof,
+ )
+import Hx.OAuth2.Server.Health (
+  Condition (..),
+  Dependency (..),
+  Probe (..),
+  report,
+ )
+import Hx.OAuth2.Server.Inspect (
+  Inspection (..),
+  introspect,
+  revoke,
+ )
+import Hx.OAuth2.Server.Limit (
+  Allowance (..),
+  Limiter (..),
+ )
 import Hx.OAuth2.Server.Pushed (Pushed (..), pull, push)
-import Hx.OAuth2.Server.Register
-  ( Registered (..)
-  , forgetRegistration
-  , readRegistration
-  , register
-  )
-import Hx.OAuth2.Server.Inspect
-  ( Inspection (..)
-  , introspect
-  , revoke
-  )
-import Hx.OAuth2.Server.Token
-  ( Issued (..)
-  , Vault (..)
-  , exchange
-  , grantDirectly
-  , renew
-  )
+import Hx.OAuth2.Server.Register (
+  Registered (..),
+  forgetRegistration,
+  readRegistration,
+  register,
+ )
+import Hx.OAuth2.Server.Token (
+  Issued (..),
+  Vault (..),
+  exchange,
+  grantDirectly,
+  renew,
+ )
+import Hx.OAuth2.Server.Trade (trade)
 import Hx.OAuth2.Store.Ports (ClientStore, DeviceStore, RequestStore)
 import Network.HTTP.Types (Query, urlDecode)
-import Servant
-  ( NoContent (..)
-  , ServerError (..)
-  , ServerT
-  , addHeader
-  , (:<|>) (..)
-  )
+import Servant (
+  NoContent (..),
+  ServerError (..),
+  ServerT,
+  addHeader,
+  (:<|>) (..),
+ )
 
 data Environment m = Environment
   { environmentClients :: ClientStore m
@@ -281,8 +281,7 @@ tokenHandler environment header proof params = do
         (environmentAudit environment)
         (TokenIssued (clientIdentifier client) Nothing (grantTypeText (grantOf grant)))
       pure
-        ( addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued))
-        )
+        (addHeader "no-store" (addHeader "no-cache" (tokenResponseOf issued)))
  where
   vault = environmentVault environment
 
@@ -398,7 +397,7 @@ stateParam :: Maybe StateValue -> [(Text, Text)]
 stateParam = maybe [] (\(StateValue s) -> [("state", s)])
 
 pairsOf :: Query -> [(Text, Text)]
-pairsOf = map (\(k, v) -> (TE.decodeUtf8 k, maybe "" TE.decodeUtf8 v))
+pairsOf = map (bimap TE.decodeUtf8 (maybe "" TE.decodeUtf8))
 
 malformed :: Text -> OAuthError
 malformed detail = describe detail (oauthError InvalidRequest)
@@ -652,7 +651,10 @@ registrationHandler
 registrationHandler environment identifier header = do
   presented <- either refuse pure (bearerOf header)
   outcome <-
-    readRegistration (environmentClients environment) (ClientId identifier) presented
+    readRegistration
+      (environmentClients environment)
+      (ClientId identifier)
+      presented
   client <- either refuse pure outcome
   pure
     ( addHeader

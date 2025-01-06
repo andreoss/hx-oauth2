@@ -1,32 +1,33 @@
-module Hx.OAuth2.Server.Trade
-  ( trade
-  ) where
+module Hx.OAuth2.Server.Trade (
+  trade,
+) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
 import Hx.OAuth2.Core.Request (ExchangeRequest (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Lifetimes, MonadClock (..))
-import Hx.OAuth2.Core.Types
-  ( Audience (..)
-  , FamilyId (..)
-  , ResourceIndicator (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  Audience (..),
+  FamilyId (..),
+  ResourceIndicator (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
-import Hx.OAuth2.Server.Token
-  ( Grant (..)
-  , Issued (..)
-  , Vault (..)
-  , issue
-  )
+import Hx.OAuth2.Server.Token (
+  Grant (..),
+  Issued (..),
+  Vault (..),
+  issue,
+ )
 import Hx.OAuth2.Store.Ports (StoredToken (..), TokenStore (..))
 
 issuedType :: Maybe Text
@@ -77,8 +78,8 @@ trade vault lifetimes client request = do
     fingerprintOf (reveal (exchangedSubjectToken request))
   lookupActor current token =
     findToken (vaultTokens vault) (fingerprintOf (reveal token)) current
-  join' = maybe Nothing id
-  asked held = maybe (tokenScope held) id (exchangedAskedScope request)
+  join' = fromMaybe Nothing
+  asked held = fromMaybe (tokenScope held) (exchangedAskedScope request)
   targets =
     exchangedTargets request
       <> [ResourceIndicator a | Audience a <- exchangedAudience request]

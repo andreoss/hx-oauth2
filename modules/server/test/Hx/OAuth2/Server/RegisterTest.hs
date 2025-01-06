@@ -6,10 +6,10 @@ import Data.Either (fromRight, isRight)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (RegistrationRequest (..))
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (ClientId (..))
-import Hx.OAuth2.Core.Request (RegistrationRequest (..))
 import Hx.OAuth2.Jose.Keys (publishedKey)
 import Hx.OAuth2.Jose.Sign (generateSigningKey, signCompact)
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
@@ -67,7 +67,7 @@ tests =
 
 acceptsAGoodDocument :: TestTree
 acceptsAGoodDocument = testCase "a usable document is accepted" $ do
-  r <- registering asking (\outcome _ -> pure (fmap (const ()) outcome))
+  r <- registering asking (\outcome _ -> pure (void outcome))
   r @?= Right ()
 
 namesTheClientItMade :: TestTree
@@ -200,7 +200,7 @@ withholdsASecretFromAPublicClient =
     r <-
       registering
         asking{registeringMethod = Just "none"}
-        (\outcome _ -> pure (fmap (fmap (const ()) . registeredCredential) outcome))
+        (\outcome _ -> pure (fmap (void . registeredCredential) outcome))
     r @?= Right Nothing
 
 readsBackWithItsToken :: TestTree
@@ -213,7 +213,7 @@ readsBackWithItsToken = testCase "the registration reads back with its token" $ 
           store
           (registeredIdentifier made)
           (registeredAccessToken made)
-  fmap (fmap (const ())) r @?= Just (Right ())
+  fmap void r @?= Just (Right ())
 
 refusesAnotherToken :: TestTree
 refusesAnotherToken = testCase "another token reads nothing" $ do
@@ -234,7 +234,7 @@ withdrawsWithItsToken = testCase "a withdrawn registration is gone" $ do
           store
           (registeredIdentifier made)
           (registeredAccessToken made)
-      Just . fmap (const ()) <$> findClient store (registeredIdentifier made)
+      Just . void <$> findClient store (registeredIdentifier made)
   r @?= Just Nothing
 
 asError :: Either OAuthError a -> Maybe OAuthError

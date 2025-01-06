@@ -1,54 +1,55 @@
-module Hx.OAuth2.Server.Device
-  ( Began (..)
-  , begin
-  , poll
-  ) where
+module Hx.OAuth2.Server.Device (
+  Began (..),
+  begin,
+  poll,
+) where
 
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import qualified Data.Text as T
-import Hx.OAuth2.Core.Client
-  ( Client (..)
-  , GrantType (..)
-  , allowsGrant
-  )
+import Data.Text qualified as T
+import Hx.OAuth2.Core.Client (
+  Client (..),
+  GrantType (..),
+  allowsGrant,
+ )
 import Hx.OAuth2.Core.Entropy (MonadEntropy (..))
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
-import Hx.OAuth2.Core.Request
-  ( DeviceAuthorizationRequest (..)
-  , DeviceRequest (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time
-  ( Lifetimes (..)
-  , MonadClock (..)
-  , Seconds
-  , expiresAt
-  )
-import Hx.OAuth2.Core.Types
-  ( DeviceCode (..)
-  , FamilyId (..)
-  , Sensitive (..)
-  , UserCode (..)
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Request (
+  DeviceAuthorizationRequest (..),
+  DeviceRequest (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Time (
+  Lifetimes (..),
+  MonadClock (..),
+  Seconds,
+  expiresAt,
+ )
+import Hx.OAuth2.Core.Types (
+  DeviceCode (..),
+  FamilyId (..),
+  Sensitive (..),
+  UserCode (..),
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
-import Hx.OAuth2.Server.Token
-  ( Grant (..)
-  , Issued
-  , Vault
-  , issue
-  )
-import Hx.OAuth2.Store.Ports
-  ( DevicePoll (..)
-  , DeviceState (..)
-  , DeviceStore (..)
-  , StoredDevice (..)
-  )
+import Hx.OAuth2.Server.Token (
+  Grant (..),
+  Issued,
+  Vault,
+  issue,
+ )
+import Hx.OAuth2.Store.Ports (
+  DevicePoll (..),
+  DeviceState (..),
+  DeviceStore (..),
+  StoredDevice (..),
+ )
 
 data Began = Began
   { beganDeviceCode :: DeviceCode
@@ -69,7 +70,8 @@ begin devices lifetimes client request
   | not (allowsGrant DeviceCodeGrantType client) =
       pure (Left (describe "grant not registered" (oauthError UnauthorizedClient)))
   | not (asked `Scope.isSubsetOf` clientScopes client) =
-      pure (Left (describe "scope exceeds the registration" (oauthError InvalidScope)))
+      pure
+        (Left (describe "scope exceeds the registration" (oauthError InvalidScope)))
   | otherwise = do
       current <- now
       secret <- freshSecret
@@ -97,7 +99,7 @@ begin devices lifetimes client request
               }
         )
  where
-  asked = maybe (clientScopes client) id (beganScope request)
+  asked = fromMaybe (clientScopes client) (beganScope request)
 
 poll
   :: (MonadClock m, MonadEntropy m)
@@ -109,7 +111,8 @@ poll
   -> m (Either OAuthError Issued)
 poll vault devices lifetimes client request = do
   current <- now
-  outcome <- pollDevice devices (fingerprintOf (reveal (polledCode request))) current
+  outcome <-
+    pollDevice devices (fingerprintOf (reveal (polledCode request))) current
   case outcome of
     DeviceWaiting -> pure (Left (fault AuthorizationPending "not yet decided"))
     DevicePollingTooFast -> pure (Left (fault SlowDown "polled too often"))

@@ -1,10 +1,10 @@
-module Hx.OAuth2.Server.Health
-  ( Condition (..)
-  , Dependency (..)
-  , Probe (..)
-  , healthy
-  , report
-  ) where
+module Hx.OAuth2.Server.Health (
+  Condition (..),
+  Dependency (..),
+  Probe (..),
+  healthy,
+  report,
+) where
 
 import Data.Text (Text)
 

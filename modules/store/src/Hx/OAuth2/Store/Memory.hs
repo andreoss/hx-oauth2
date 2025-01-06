@@ -1,44 +1,45 @@
-module Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newTokenStore
-  , newRefreshStore
-  , newDeviceStore
-  , newRequestStore
-  ) where
+module Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newTokenStore,
+  newRefreshStore,
+  newDeviceStore,
+  newRequestStore,
+) where
 
-import Control.Concurrent.STM
-  ( STM
-  , TVar
-  , atomically
-  , modifyTVar'
-  , newTVarIO
-  , readTVar
-  , writeTVar
-  )
+import Control.Concurrent.STM (
+  STM,
+  TVar,
+  atomically,
+  modifyTVar',
+  newTVarIO,
+  readTVar,
+  readTVarIO,
+  writeTVar,
+ )
 import Control.Monad.IO.Class (MonadIO (..))
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
+import Data.Map.Strict qualified as Map
 import Hx.OAuth2.Core.Client (Client, clientIdentifier)
 import Hx.OAuth2.Core.Time (Instant, expiresAt, hasExpired)
 import Hx.OAuth2.Core.Types (FamilyId, Fingerprint, UserCode)
-import Hx.OAuth2.Store.Ports
-  ( ClientStore (..)
-  , CodeOutcome (..)
-  , DevicePoll (..)
-  , DeviceState (..)
-  , DeviceStore (..)
-  , StoredDevice (..)
-  , RequestStore (..)
-  , StoredRequest (..)
-  , CodeStore (..)
-  , RefreshOutcome (..)
-  , RefreshStore (..)
-  , StoredCode (..)
-  , StoredRefresh (..)
-  , StoredToken (..)
-  , TokenStore (..)
-  )
+import Hx.OAuth2.Store.Ports (
+  ClientStore (..),
+  CodeOutcome (..),
+  CodeStore (..),
+  DevicePoll (..),
+  DeviceState (..),
+  DeviceStore (..),
+  RefreshOutcome (..),
+  RefreshStore (..),
+  RequestStore (..),
+  StoredCode (..),
+  StoredDevice (..),
+  StoredRefresh (..),
+  StoredRequest (..),
+  StoredToken (..),
+  TokenStore (..),
+ )
 
 newClientStore :: (MonadIO m) => [Client] -> IO (ClientStore m)
 newClientStore clients = do
@@ -47,7 +48,7 @@ newClientStore clients = do
   pure
     ClientStore
       { findClient = \cid ->
-          liftIO (Map.lookup cid <$> atomically (readTVar registry))
+          liftIO (Map.lookup cid <$> readTVarIO registry)
       , saveClient = \client digest ->
           liftIO . atomically $ do
             modifyTVar' registry (Map.insert (clientIdentifier client) client)
@@ -57,7 +58,7 @@ newClientStore clients = do
             modifyTVar' registry (Map.delete cid)
             modifyTVar' digests (Map.delete cid)
       , registrationDigest = \cid ->
-          liftIO (Map.lookup cid <$> atomically (readTVar digests))
+          liftIO (Map.lookup cid <$> readTVarIO digests)
       }
 
 newCodeStore :: (MonadIO m) => IO (CodeStore m)
@@ -99,7 +100,8 @@ newTokenStore = do
     TokenStore
       { saveToken = \fp t -> liftIO (atomically (modifyTVar' tokens (Map.insert fp t)))
       , findToken = \fp t -> liftIO (atomically (read' tokens fp t))
-      , deleteToken = \fp -> liftIO (atomically (modifyTVar' tokens (Map.delete fp)))
+      , deleteToken =
+          liftIO . atomically . modifyTVar' tokens . Map.delete
       }
  where
   read'

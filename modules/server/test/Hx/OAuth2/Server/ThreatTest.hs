@@ -1,47 +1,48 @@
 module Hx.OAuth2.Server.ThreatTest (tests) where
 
+import Control.Monad (void)
 import Control.Monad.IO.Class (liftIO)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Redirect (parseRedirect)
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , AuthorizationRequest (..)
-  , RefreshRequest (..)
-  , decodeAuthorizationRequest
-  , fromPairs
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  AuthorizationRequest (..),
+  RefreshRequest (..),
+  decodeAuthorizationRequest,
+  fromPairs,
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , CodeVerifier (..)
-  , RedirectUri (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  CodeVerifier (..),
+  RedirectUri (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Core.Validation (toEither)
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.ClientAuth (Presented (..), authenticate)
 import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Fake (Fake, runFake)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , confidential
-  , exchangeRequest
-  , publicClient
-  , testIssuer
-  , vaultOf
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  confidential,
+  exchangeRequest,
+  publicClient,
+  testIssuer,
+  vaultOf,
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf)
 import Hx.OAuth2.Server.Token
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (findToken)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -114,7 +115,7 @@ codeReplayRevokesWhatItIssued =
             (vaultTokens vault)
             (fingerprintOf (reveal (issuedAccessToken issued)))
             (Instant 1000)
-    fmap (const ()) alive @?= Nothing
+    void alive @?= Nothing
 
 codeIsBoundToItsClient :: TestTree
 codeIsBoundToItsClient = testCase "another client cannot spend the code" $ do
@@ -153,9 +154,10 @@ unknownClientLooksLikeAWrongSecret =
     unknown @?= wrong
 
 downgradeToPlainIsRefused :: TestTree
-downgradeToPlainIsRefused = testCase "the weaker challenge method is refused" $
-  either (const True) (const False) (toEither (decodeAuthorizationRequest given))
-    @?= True
+downgradeToPlainIsRefused =
+  testCase "the weaker challenge method is refused" $
+    either (const True) (const False) (toEither (decodeAuthorizationRequest given))
+      @?= True
  where
   given =
     fromPairs
@@ -168,7 +170,13 @@ downgradeToPlainIsRefused = testCase "the weaker challenge method is refused" $
 tokensAreHeldOnlyAsDigests :: TestTree
 tokensAreHeldOnlyAsDigests = testCase "a token is never held in the clear" $ do
   outcome <- flow $ \granted vault -> do
-    issued <- exchange vault defaultLifetimes confidential Nothing (exchangeRequest (grantedCode granted))
+    issued <-
+      exchange
+        vault
+        defaultLifetimes
+        confidential
+        Nothing
+        (exchangeRequest (grantedCode granted))
     case issued of
       Left _ -> pure Nothing
       Right token -> do
@@ -182,13 +190,19 @@ tokensAreHeldOnlyAsDigests = testCase "a token is never held in the clear" $ do
             (vaultTokens vault)
             (fingerprintOf (reveal (issuedAccessToken token)))
             (Instant 1000)
-        pure (Just (fmap (const ()) byValue, fmap (const ()) byDigest))
+        pure (Just (void byValue, void byDigest))
   outcome @?= Just (Nothing, Just ())
 
 scopeCannotGrowOnRenewal :: TestTree
 scopeCannotGrowOnRenewal = testCase "a renewal cannot ask for more" $ do
   outcome <- flow $ \granted vault -> do
-    issued <- exchange vault defaultLifetimes confidential Nothing (exchangeRequest (grantedCode granted))
+    issued <-
+      exchange
+        vault
+        defaultLifetimes
+        confidential
+        Nothing
+        (exchangeRequest (grantedCode granted))
     case issued of
       Left _ -> pure Nothing
       Right token -> case issuedRefreshToken token of

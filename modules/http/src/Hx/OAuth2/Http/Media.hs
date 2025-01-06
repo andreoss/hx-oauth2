@@ -1,6 +1,6 @@
-module Hx.OAuth2.Http.Media
-  ( JwkSetJson
-  ) where
+module Hx.OAuth2.Http.Media (
+  JwkSetJson,
+) where
 
 import Data.Aeson (FromJSON, ToJSON, eitherDecode, encode)
 import Network.HTTP.Media ((//))

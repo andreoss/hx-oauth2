@@ -1,16 +1,16 @@
-module Hx.OAuth2.Jose.Keys
-  ( SigningKey (..)
-  , KeySet
-  , keySetOf
-  , keySetKeys
-  , signingKey
-  , publishedKey
-  , renderKeySet
-  ) where
+module Hx.OAuth2.Jose.Keys (
+  SigningKey (..),
+  KeySet,
+  keySetOf,
+  keySetKeys,
+  signingKey,
+  publishedKey,
+  renderKeySet,
+) where
 
 import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Key (Key)
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List (find)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Types (KeyId (..))

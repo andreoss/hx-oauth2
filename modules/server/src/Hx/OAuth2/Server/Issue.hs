@@ -1,7 +1,7 @@
-module Hx.OAuth2.Server.Issue
-  ( freshSecret
-  , fingerprintOf
-  ) where
+module Hx.OAuth2.Server.Issue (
+  freshSecret,
+  fingerprintOf,
+) where
 
 import Data.Text (Text)
 import Hx.OAuth2.Core.Entropy (MonadEntropy (..), tokenBytes)

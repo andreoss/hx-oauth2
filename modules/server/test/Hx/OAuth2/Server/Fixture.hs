@@ -1,44 +1,45 @@
-module Hx.OAuth2.Server.Fixture
-  ( confidential
-  , codeOnly
-  , publicClient
-  , secret
-  , verifier
-  , challenge
-  , authorizationRequest
-  , exchangeRequest
-  , redirectOf
-  , agreeable
-  , testIssuer
-  , vaultOf
-  ) where
+module Hx.OAuth2.Server.Fixture (
+  confidential,
+  codeOnly,
+  publicClient,
+  secret,
+  verifier,
+  challenge,
+  authorizationRequest,
+  exchangeRequest,
+  redirectOf,
+  agreeable,
+  testIssuer,
+  vaultOf,
+) where
 
+import Data.Either (fromRight)
 import Data.Text (Text)
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  )
-import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , AuthorizationRequest (..)
-  , ChallengeMethod (..)
-  , ResponseType (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
-  , ClientId (..)
-  , ClientSecret (..)
-  , CodeChallenge (..)
-  , CodeVerifier (..)
-  , Issuer (..)
-  , RedirectUri (..)
-  , StateValue (..)
-  )
-import Hx.OAuth2.Jose.Digest (challengeOf, hashSecret)
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+ )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
+import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  AuthorizationRequest (..),
+  ChallengeMethod (..),
+  ResponseType (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  ClientId (..),
+  ClientSecret (..),
+  CodeChallenge (..),
+  CodeVerifier (..),
+  Issuer (..),
+  RedirectUri (..),
+  StateValue (..),
+ )
+import Hx.OAuth2.Jose.Digest (challengeOf, hashSecret)
 import Hx.OAuth2.Server.Consent (Consent, permissive)
 import Hx.OAuth2.Server.Mint (opaque)
 import Hx.OAuth2.Server.Token (Vault (..))
@@ -99,7 +100,7 @@ authorizationRequest cid scope =
     { requestedResponseType = CodeResponse
     , requestedClient = cid
     , requestedRedirect = Just (redirectOf "https://client.example/cb")
-    , requestedScope = either (const Scope.empty) id (Scope.parseScopes scope)
+    , requestedScope = fromRight Scope.empty (Scope.parseScopes scope)
     , requestedState = Just (StateValue "xyz")
     , requestedChallenge = challenge
     , requestedChallengeMethod = S256

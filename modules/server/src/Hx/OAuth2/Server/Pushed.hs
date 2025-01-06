@@ -1,32 +1,32 @@
-module Hx.OAuth2.Server.Pushed
-  ( Pushed (..)
-  , push
-  , pull
-  , requestUriPrefix
-  ) where
+module Hx.OAuth2.Server.Pushed (
+  Pushed (..),
+  push,
+  pull,
+  requestUriPrefix,
+) where
 
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
-import Hx.OAuth2.Core.Time
-  ( Lifetimes (..)
-  , MonadClock (..)
-  , Seconds
-  , expiresAt
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Time (
+  Lifetimes (..),
+  MonadClock (..),
+  Seconds,
+  expiresAt,
+ )
 import Hx.OAuth2.Core.Types (ClientId)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
-import Hx.OAuth2.Store.Ports
-  ( RequestStore (..)
-  , StoredRequest (..)
-  )
+import Hx.OAuth2.Store.Ports (
+  RequestStore (..),
+  StoredRequest (..),
+ )
 
 data Pushed = Pushed
   { pushedUri :: Text

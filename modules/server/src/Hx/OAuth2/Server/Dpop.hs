@@ -1,39 +1,39 @@
-module Hx.OAuth2.Server.Dpop
-  ( Proof (..)
-  , ReplayCache (..)
-  , newReplayCache
-  , checkProof
-  ) where
+module Hx.OAuth2.Server.Dpop (
+  Proof (..),
+  ReplayCache (..),
+  newReplayCache,
+  checkProof,
+) where
 
-import Control.Concurrent.STM
-  ( STM
-  , TVar
-  , atomically
-  , newTVarIO
-  , readTVar
-  , writeTVar
-  )
+import Control.Concurrent.STM (
+  STM,
+  TVar,
+  atomically,
+  newTVarIO,
+  readTVar,
+  writeTVar,
+ )
 import Control.Monad.IO.Class (MonadIO (..))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
 import Data.Aeson (Value (..), decodeStrict)
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import qualified Data.Text as T
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
-import Hx.OAuth2.Core.Time
-  ( Instant (..)
-  , Lifetimes (..)
-  , MonadClock (..)
-  , Seconds (..)
-  , withinSkew
-  )
+import Data.Text qualified as T
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Time (
+  Instant (..),
+  Lifetimes (..),
+  MonadClock (..),
+  Seconds (..),
+  withinSkew,
+ )
 import Hx.OAuth2.Core.Types (Jti (..))
 import Hx.OAuth2.Jose.Base64 (decodeBase64Url)
 import Hx.OAuth2.Jose.Sign (verifyWithKey)
@@ -45,14 +45,17 @@ data Proof = Proof
   }
   deriving stock (Eq, Show)
 
-data ReplayCache m = ReplayCache
+newtype ReplayCache m = ReplayCache
   { rememberProof :: Jti -> Instant -> m Bool
   }
 
 newReplayCache :: (MonadIO m) => Seconds -> IO (ReplayCache m)
 newReplayCache window = do
   seen <- newTVarIO Map.empty
-  pure (ReplayCache (\identifier current -> liftIO (atomically (keep seen identifier current))))
+  pure
+    ( ReplayCache
+        (\identifier current -> liftIO (atomically (keep seen identifier current)))
+    )
  where
   Seconds width = window
   keep
@@ -81,8 +84,7 @@ checkProof
   -> m (Either OAuthError Proof)
 checkProof cache lifetimes method target compact = do
   current <- now
-  pure' <- pure (parsed current)
-  case pure' of
+  case parsed current of
     Left reason -> pure (Left reason)
     Right (identifier, thumbprint) -> do
       fresh <- rememberProof cache identifier current

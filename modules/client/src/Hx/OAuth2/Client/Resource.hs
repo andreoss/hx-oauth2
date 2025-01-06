@@ -1,30 +1,32 @@
-module Hx.OAuth2.Client.Resource
-  ( Challenge (..)
-  , Verified (..)
-  , Requirement (..)
-  , bearerOf
-  , renderChallenge
-  , verifyByInspection
-  , protect
-  ) where
+module Hx.OAuth2.Client.Resource (
+  Challenge (..),
+  Verified (..),
+  Requirement (..),
+  bearerOf,
+  renderChallenge,
+  verifyByInspection,
+  protect,
+) where
 
+import Data.CaseInsensitive qualified as CI
+import Data.Either (fromRight)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.CaseInsensitive as CI
-import qualified Data.Text.Encoding as TE
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Http (Failure, Session, introspectToken)
 import Hx.OAuth2.Core.Scope (Scopes)
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ResourceIndicator (..)
-  , Subject (..)
-  )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ResourceIndicator (..),
+  Subject (..),
+ )
 import Hx.OAuth2.Http.Wire (IntrospectionResponse (..))
-import Network.HTTP.Types
-  ( forbidden403
-  , unauthorized401
-  )
+import Network.HTTP.Types (
+  forbidden403,
+  unauthorized401,
+ )
 import Network.Wai (Middleware, requestHeaders, responseLBS)
 
 data Challenge = Challenge
@@ -62,7 +64,7 @@ renderChallenge challenge =
           | Just name <- [challengeError challenge]
           ]
             <> [ "error_description=\"" <> challengeDescription challenge <> "\""
-               | challengeError challenge /= Nothing
+               | isJust (challengeError challenge)
                ]
             <> [ "scope=\"" <> Scope.renderScopes (challengeScope challenge) <> "\""
                | not (Scope.isEmpty (challengeScope challenge))
@@ -82,7 +84,8 @@ verifyByInspection session requirement token = do
   decide :: Either Failure IntrospectionResponse -> Either Challenge Verified
   decide (Left _) = Left (invalid "the credential could not be checked")
   decide (Right answer)
-    | not (introspectedActive answer) = Left (invalid "the credential is not active")
+    | not (introspectedActive answer) =
+        Left (invalid "the credential is not active")
     | not (requiredScope requirement `Scope.isSubsetOf` held answer) =
         Left
           Challenge
@@ -94,13 +97,13 @@ verifyByInspection session requirement token = do
     | otherwise =
         Right
           Verified
-            { verifiedClient = ClientId (maybe "" id (introspectedClient answer))
+            { verifiedClient = ClientId (fromMaybe "" (introspectedClient answer))
             , verifiedSubject = fmap Subject (introspectedSubject answer)
             , verifiedScope = held answer
             }
   held answer =
-    either (const Scope.empty) id $
-      Scope.parseScopes (maybe "" id (introspectedScope answer))
+    fromRight Scope.empty $
+      Scope.parseScopes (fromMaybe "" (introspectedScope answer))
   audienceHolds answer = case requiredAudience requirement of
     Nothing -> True
     Just (ResourceIndicator wanted) ->
@@ -133,4 +136,3 @@ protect check next request respond =
       [(hAuthenticate, TE.encodeUtf8 (renderChallenge challenge))]
       ""
   hAuthenticate = "WWW-Authenticate"
-

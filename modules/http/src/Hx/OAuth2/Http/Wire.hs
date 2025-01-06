@@ -1,28 +1,28 @@
-module Hx.OAuth2.Http.Wire
-  ( TokenResponse (..)
-  , ErrorResponse (..)
-  , IntrospectionResponse (..)
-  , Metadata (..)
-  , DeviceResponse (..)
-  , RegistrationResponse (..)
-  , PushedResponse (..)
-  , HealthResponse (..)
-  , ResourceMetadata (..)
-  , errorResponseOf
-  ) where
+module Hx.OAuth2.Http.Wire (
+  TokenResponse (..),
+  ErrorResponse (..),
+  IntrospectionResponse (..),
+  Metadata (..),
+  DeviceResponse (..),
+  RegistrationResponse (..),
+  PushedResponse (..),
+  HealthResponse (..),
+  ResourceMetadata (..),
+  errorResponseOf,
+) where
 
+import Data.Aeson (
+  FromJSON (..),
+  ToJSON (..),
+  object,
+  withObject,
+  (.:),
+  (.:?),
+  (.=),
+ )
 import Data.Aeson.Key (fromText)
-import Data.Aeson
-  ( FromJSON (..)
-  , ToJSON (..)
-  , object
-  , withObject
-  , (.:)
-  , (.:?)
-  , (.=)
-  )
 import Data.Aeson.Types (Pair)
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, fromMaybe)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Error (OAuthError (..), errorCodeText)
 import Hx.OAuth2.Core.Types (StateValue (..))
@@ -130,7 +130,7 @@ instance FromJSON IntrospectionResponse where
       <*> o .:? "exp"
       <*> o .:? "token_type"
       <*> o .:? "iss"
-      <*> (maybe [] id <$> o .:? "aud")
+      <*> (fromMaybe [] <$> o .:? "aud")
 
 data Metadata = Metadata
   { metadataIssuer :: Text

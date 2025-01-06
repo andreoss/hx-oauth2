@@ -1,12 +1,12 @@
 module Hx.OAuth2.Store.MemoryTest (tests) where
 
-import qualified Data.ByteString.Char8 as BC
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Data.ByteString.Char8 qualified as BC
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (ClientId (..), Fingerprint (..))
 import Hx.OAuth2.Store.Memory

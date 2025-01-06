@@ -1,12 +1,12 @@
-module Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError (..)
-  , oauthError
-  , errorCodeText
-  , errorCodeFromText
-  , errorStatus
-  , describe
-  ) where
+module Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError (..),
+  oauthError,
+  errorCodeText,
+  errorCodeFromText,
+  errorStatus,
+  describe,
+) where
 
 import Data.Text (Text)
 import Hx.OAuth2.Core.Types (StateValue)

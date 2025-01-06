@@ -1,33 +1,33 @@
-module Hx.OAuth2.Server.Register
-  ( Registered (..)
-  , register
-  , readRegistration
-  , forgetRegistration
-  ) where
+module Hx.OAuth2.Server.Register (
+  Registered (..),
+  register,
+  readRegistration,
+  forgetRegistration,
+) where
 
 import Data.Aeson (Value)
 import Data.Text (Text)
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  , authMethodFromText
-  , grantTypeFromText
-  )
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+  authMethodFromText,
+  grantTypeFromText,
+ )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
 import Hx.OAuth2.Core.Request (RegistrationRequest (..))
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , Fingerprint (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  Fingerprint (..),
+ )
 import Hx.OAuth2.Jose.Digest (constantTimeEq, hashSecret)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
 import Hx.OAuth2.Store.Ports (ClientStore (..))

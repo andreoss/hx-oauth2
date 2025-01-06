@@ -1,17 +1,17 @@
-module Hx.OAuth2.Jose.Base64
-  ( encodeBase64Url
-  , decodeBase64Url
-  , isBase64Url
-  , decodeBase64
-  , encodeBase64
-  ) where
+module Hx.OAuth2.Jose.Base64 (
+  encodeBase64Url,
+  decodeBase64Url,
+  isBase64Url,
+  decodeBase64,
+  encodeBase64,
+) where
 
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Base64 as B64Standard
-import qualified Data.ByteString.Base64.URL as B64
+import Data.ByteString.Base64 qualified as B64Standard
+import Data.ByteString.Base64.URL qualified as B64
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 
 encodeBase64Url :: ByteString -> Text
 encodeBase64Url = TE.decodeUtf8 . B64.encodeUnpadded

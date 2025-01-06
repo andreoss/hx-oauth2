@@ -1,8 +1,8 @@
-module Hx.OAuth2.Client.Endpoints
-  ( Endpoints (..)
-  , endpointsOf
-  , endpointsUnder
-  ) where
+module Hx.OAuth2.Client.Endpoints (
+  Endpoints (..),
+  endpointsOf,
+  endpointsUnder,
+) where
 
 import Data.Text (Text)
 import Hx.OAuth2.Core.Types (Issuer (..))

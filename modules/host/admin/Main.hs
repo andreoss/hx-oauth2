@@ -1,20 +1,20 @@
 module Main (main) where
 
-import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Aeson (encode)
+import Data.ByteString.Lazy.Char8 qualified as BL
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Jose.Keys (keySetOf, renderKeySet)
 import Hx.OAuth2.Jose.Sign (generateSigningKey)
-import Hx.OAuth2.Store.Relational
-  ( closeSchema
-  , migrate
-  , openSchema
-  , schemaVersion
-  , sweep
-  )
+import Hx.OAuth2.Store.Relational (
+  closeSchema,
+  migrate,
+  openSchema,
+  schemaVersion,
+  sweep,
+ )
 import Jose.Jwa (JwsAlg (..))
 import System.Environment (getArgs)
 import System.Exit (exitFailure)

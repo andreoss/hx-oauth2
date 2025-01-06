@@ -1,47 +1,47 @@
-module Hx.OAuth2.Jose.Sign
-  ( signCompact
-  , signCompactWith
-  , verifyCompact
-  , generateSigningKey
-  , permittedAlgorithms
-  , verifyWithKey
-  , verifyWithSecret
-  , signWithSecret
-  ) where
+module Hx.OAuth2.Jose.Sign (
+  signCompact,
+  signCompactWith,
+  verifyCompact,
+  generateSigningKey,
+  permittedAlgorithms,
+  verifyWithKey,
+  verifyWithSecret,
+  signWithSecret,
+) where
 
 import Crypto.PubKey.RSA (private_pub)
-import Data.Aeson
-  ( Result (..)
-  , Value (..)
-  , decodeStrict
-  , encode
-  , fromJSON
-  , object
-  , toJSON
-  , (.=)
-  )
-import qualified Data.Aeson.Key as Key
+import Data.Aeson (
+  Result (..),
+  Value (..),
+  decodeStrict,
+  encode,
+  fromJSON,
+  object,
+  toJSON,
+  (.=),
+ )
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types (Pair)
-import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Lazy as BL
+import Data.ByteString.Lazy qualified as BL
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Core.Types (KeyId (..))
 import Hx.OAuth2.Jose.Base64 (decodeBase64Url, encodeBase64Url)
 import Hx.OAuth2.Jose.Keys (SigningKey (..))
-import Jose.Internal.Crypto
-  ( ecVerify
-  , hmacSign
-  , hmacVerify
-  , rsaSign
-  , rsaVerify
-  )
+import Jose.Internal.Crypto (
+  ecVerify,
+  hmacSign,
+  hmacVerify,
+  rsaSign,
+  rsaVerify,
+ )
 import Jose.Jwa (Alg (..), JwsAlg (..))
 import Jose.Jwk (Jwk (..), KeyUse (..), generateRsaKeyPair, isPublic)
-import qualified Jose.Jwt as Jwt
+import Jose.Jwt qualified as Jwt
 
 permittedAlgorithms :: [JwsAlg]
 permittedAlgorithms = [RS256, RS384, RS512]

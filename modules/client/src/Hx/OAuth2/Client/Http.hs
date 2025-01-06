@@ -1,57 +1,58 @@
-module Hx.OAuth2.Client.Http
-  ( Session (..)
-  , Failure (..)
-  , newSession
-  , discover
-  , exchangeCode
-  , renewToken
-  , grantDirectly
-  , beginDevice
-  , pollDevice
-  , awaitDevice
-  , introspectToken
-  , revokeToken
-  ) where
+module Hx.OAuth2.Client.Http (
+  Session (..),
+  Failure (..),
+  newSession,
+  discover,
+  exchangeCode,
+  renewToken,
+  grantDirectly,
+  beginDevice,
+  pollDevice,
+  awaitDevice,
+  introspectToken,
+  revokeToken,
+) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (SomeException, try)
+import Control.Monad (void)
 import Data.Aeson (FromJSON, decode)
-import qualified Data.ByteString.Lazy as BL
+import Data.ByteString.Lazy qualified as BL
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Endpoints (Endpoints (..), endpointsOf)
-import Hx.OAuth2.Client.Request
-  ( Registration (..)
-  , credentialsHeader
-  , deviceFields
-  , devicePollFields
-  , bodyCredentials
-  , directFields
-  , exchangeFields
-  , renewalFields
-  )
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode
-  , CodeVerifier
-  , DeviceCode (..)
-  , RefreshToken
-  )
-import Hx.OAuth2.Http.Wire
-  ( DeviceResponse (..)
-  , ErrorResponse (..)
-  , IntrospectionResponse
-  , Metadata
-  , TokenResponse
-  )
-import Network.HTTP.Client
-  ( Manager
-  , Request (..)
-  , Response (..)
-  , httpLbs
-  , parseRequest
-  , urlEncodedBody
-  )
+import Hx.OAuth2.Client.Request (
+  Registration (..),
+  bodyCredentials,
+  credentialsHeader,
+  deviceFields,
+  devicePollFields,
+  directFields,
+  exchangeFields,
+  renewalFields,
+ )
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode,
+  CodeVerifier,
+  DeviceCode (..),
+  RefreshToken,
+ )
+import Hx.OAuth2.Http.Wire (
+  DeviceResponse (..),
+  ErrorResponse (..),
+  IntrospectionResponse,
+  Metadata,
+  TokenResponse,
+ )
+import Network.HTTP.Client (
+  Manager,
+  Request (..),
+  Response (..),
+  httpLbs,
+  parseRequest,
+  urlEncodedBody,
+ )
 import Network.HTTP.Types (statusCode)
 
 data Session = Session
@@ -148,7 +149,7 @@ revokeToken session token =
     Nothing -> pure (Left (Unreadable "the server offers no withdrawal"))
     Just endpoint -> do
       answer <- send session endpoint (("token", token) : credentials)
-      pure (fmap (const ()) answer)
+      pure (void answer)
  where
   credentials = bodyCredentials (sessionRegistration session)
 

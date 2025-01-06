@@ -1,38 +1,39 @@
-module Hx.OAuth2.Client.Request
-  ( Registration (..)
-  , AuthStyle (..)
-  , authorizationUrl
-  , exchangeFields
-  , renewalFields
-  , directFields
-  , deviceFields
-  , devicePollFields
-  , credentialsHeader
-  , bodyCredentials
-  , verifierOf
-  , acceptReturn
-  ) where
+module Hx.OAuth2.Client.Request (
+  Registration (..),
+  AuthStyle (..),
+  authorizationUrl,
+  exchangeFields,
+  renewalFields,
+  directFields,
+  deviceFields,
+  devicePollFields,
+  credentialsHeader,
+  bodyCredentials,
+  verifierOf,
+  acceptReturn,
+) where
 
+import Data.ByteString (ByteString)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
-import qualified Data.Text.Encoding as TE
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Endpoints (Endpoints (..))
 import Hx.OAuth2.Core.Redirect (appendQuery, parseRedirect)
 import Hx.OAuth2.Core.Scope (Scopes)
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Data.ByteString (ByteString)
-import Hx.OAuth2.Core.Types
-  ( CodeChallenge (..)
-  , ClientId (..)
-  , AuthorizationCode (..)
-  , ClientSecret (..)
-  , CodeVerifier (..)
-  , Issuer (..)
-  , DeviceCode
-  , RefreshToken
-  , ResourceIndicator (..)
-  , Sensitive (..)
-  , StateValue (..)
-  )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  ClientId (..),
+  ClientSecret (..),
+  CodeChallenge (..),
+  CodeVerifier (..),
+  DeviceCode,
+  Issuer (..),
+  RefreshToken,
+  ResourceIndicator (..),
+  Sensitive (..),
+  StateValue (..),
+ )
 import Hx.OAuth2.Jose.Base64 (encodeBase64, encodeBase64Url)
 import Hx.OAuth2.Jose.Digest (challengeOf)
 
@@ -152,7 +153,7 @@ acceptReturn
   -> [(Text, Text)]
   -> Either Text AuthorizationCode
 acceptReturn endpoints (StateValue expected) given = do
-  ensure "the answer carries a refusal" (lookup "error" given == Nothing)
+  ensure "the answer carries a refusal" (isNothing (lookup "error" given))
   ensure "the state does not match" (lookup "state" given == Just expected)
   case lookup "iss" given of
     Nothing -> pure ()

@@ -1,13 +1,13 @@
-module Hx.OAuth2.Core.Time
-  ( Instant (..)
-  , Seconds (..)
-  , MonadClock (..)
-  , Lifetimes (..)
-  , defaultLifetimes
-  , expiresAt
-  , hasExpired
-  , withinSkew
-  ) where
+module Hx.OAuth2.Core.Time (
+  Instant (..),
+  Seconds (..),
+  MonadClock (..),
+  Lifetimes (..),
+  defaultLifetimes,
+  expiresAt,
+  hasExpired,
+  withinSkew,
+) where
 
 import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 

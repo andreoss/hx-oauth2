@@ -3,76 +3,76 @@ module Hx.OAuth2.Client.InteropTest (tests) where
 import Control.Concurrent (forkIO, killThread)
 import Control.Exception (bracket)
 import Data.Text (Text)
-import qualified Data.Text.Encoding as TE
-import qualified Data.Text as T
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Endpoints (Endpoints (..))
 import Hx.OAuth2.Client.Http
-import Hx.OAuth2.Client.Request
-  ( AuthStyle (..)
-  , Registration (..)
-  , authorizationUrl
-  )
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  )
+import Hx.OAuth2.Client.Request (
+  AuthStyle (..),
+  Registration (..),
+  authorizationUrl,
+ )
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+ )
 import Hx.OAuth2.Core.Redirect (parseRedirect)
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
-  , ClientId (..)
-  , ClientSecret (..)
-  , CodeVerifier (..)
-  , Issuer (..)
-  , RefreshToken (..)
-  , StateValue (..)
-  , UserCode (..)
-  )
-import Hx.OAuth2.Http.Wire
-  ( DeviceResponse (..)
-  , IntrospectionResponse (..)
-  , TokenResponse (..)
-  )
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  ClientId (..),
+  ClientSecret (..),
+  CodeVerifier (..),
+  Issuer (..),
+  RefreshToken (..),
+  StateValue (..),
+  UserCode (..),
+ )
+import Hx.OAuth2.Http.Wire (
+  DeviceResponse (..),
+  IntrospectionResponse (..),
+  TokenResponse (..),
+ )
 import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Jose.Keys (SigningKey, keySetOf)
 import Hx.OAuth2.Jose.Sign (generateSigningKey)
+import Hx.OAuth2.Server.Audit (silent)
 import Hx.OAuth2.Server.Consent (permissive)
 import Hx.OAuth2.Server.Dpop (newReplayCache)
-import Hx.OAuth2.Server.Http (Environment (..))
-import Hx.OAuth2.Server.Audit (silent)
 import Hx.OAuth2.Server.Health (healthy)
+import Hx.OAuth2.Server.Http (Environment (..))
 import Hx.OAuth2.Server.Limit (unlimited)
 import Hx.OAuth2.Server.Mint (signed)
 import Hx.OAuth2.Server.Runtime (App, application, runApp)
 import Hx.OAuth2.Server.Token (Vault (..))
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newDeviceStore
-  , newRefreshStore
-  , newRequestStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newDeviceStore,
+  newRefreshStore,
+  newRequestStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
 import Jose.Jwa (JwsAlg (..))
-import Network.HTTP.Client
-  ( Manager
-  , Request (..)
-  , Response (..)
-  , defaultManagerSettings
-  , httpLbs
-  , newManager
-  , parseRequest
-  )
+import Network.HTTP.Client (
+  Manager,
+  Request (..),
+  Response (..),
+  defaultManagerSettings,
+  httpLbs,
+  newManager,
+  parseRequest,
+ )
 import Network.HTTP.Types (statusCode)
-import Network.Wai.Handler.Warp
-  ( Port
-  , defaultSettings
-  , openFreePort
-  , runSettingsSocket
-  )
+import Network.Wai.Handler.Warp (
+  Port,
+  defaultSettings,
+  openFreePort,
+  runSettingsSocket,
+ )
 import Servant (runHandler)
 import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -85,7 +85,8 @@ confidential =
   Client
     { clientIdentifier = ClientId "web"
     , clientSecretHash = Just (hashSecret (ClientSecret "s3cret"))
-    , clientRedirects = either (const []) pure (parseRedirect "https://client.example/cb")
+    , clientRedirects =
+        either (const []) pure (parseRedirect "https://client.example/cb")
     , clientGrants =
         [ AuthorizationCodeGrantType
         , RefreshTokenGrantType
@@ -198,7 +199,11 @@ describesItself key = testCase "the client reads the server description" $
 
 codeFrom :: Manager -> Session -> IO AuthorizationCode
 codeFrom manager session =
-  case authorizationUrl registration (sessionEndpoints session) verifier (StateValue "xyz") of
+  case authorizationUrl
+    registration
+    (sessionEndpoints session)
+    verifier
+    (StateValue "xyz") of
     Left reason -> assertFailure (T.unpack reason)
     Right target -> do
       request <- parseRequest (T.unpack target)

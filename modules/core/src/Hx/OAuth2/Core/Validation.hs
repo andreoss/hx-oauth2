@@ -1,11 +1,11 @@
-module Hx.OAuth2.Core.Validation
-  ( Validation (..)
-  , failure
-  , validate
-  , andThen
-  , toEither
-  , fromEither
-  ) where
+module Hx.OAuth2.Core.Validation (
+  Validation (..),
+  failure,
+  validate,
+  andThen,
+  toEither,
+  fromEither,
+) where
 
 data Validation e a
   = Failure e

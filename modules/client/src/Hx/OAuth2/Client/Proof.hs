@@ -1,7 +1,7 @@
-module Hx.OAuth2.Client.Proof
-  ( proofFor
-  , boundTokenType
-  ) where
+module Hx.OAuth2.Client.Proof (
+  proofFor,
+  boundTokenType,
+) where
 
 import Data.Aeson (Value, object, (.=))
 import Data.Text (Text)

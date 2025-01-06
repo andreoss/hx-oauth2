@@ -2,32 +2,32 @@ module Hx.OAuth2.Server.InspectTest (tests) where
 
 import Control.Monad.IO.Class (liftIO)
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , TokenHint (..)
-  , TokenPresentation (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  TokenHint (..),
+  TokenPresentation (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
 import Hx.OAuth2.Core.Types (ClientId (..), Sensitive (..))
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.Fake (Fake, runFake)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , vaultOf
-  , codeOnly
-  , confidential
-  , exchangeRequest
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  codeOnly,
+  confidential,
+  exchangeRequest,
+  vaultOf,
+ )
 import Hx.OAuth2.Server.Inspect
 import Hx.OAuth2.Server.Token
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -86,17 +86,20 @@ tests =
 
 tellsAboutOurToken :: TestTree
 tellsAboutOurToken = testCase "our own token is active" $ do
-  seen <- holding (\issued vault -> introspect vault confidential (presenting issued))
+  seen <-
+    holding (\issued vault -> introspect vault confidential (presenting issued))
   inspectedActive seen @?= True
 
 namesTheSubject :: TestTree
 namesTheSubject = testCase "the end user is named" $ do
-  seen <- holding (\issued vault -> introspect vault confidential (presenting issued))
+  seen <-
+    holding (\issued vault -> introspect vault confidential (presenting issued))
   inspectedSubject seen @?= Just "alice"
 
 namesTheScope :: TestTree
 namesTheScope = testCase "the granted scope is named" $ do
-  seen <- holding (\issued vault -> introspect vault confidential (presenting issued))
+  seen <-
+    holding (\issued vault -> introspect vault confidential (presenting issued))
   fmap Scope.renderScopes (inspectedScope seen) @?= Just "read"
 
 saysNothingAboutAnother :: TestTree

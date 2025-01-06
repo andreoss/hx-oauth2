@@ -1,36 +1,37 @@
 module Hx.OAuth2.Server.TokenTest (tests) where
 
+import Control.Monad (void)
 import Control.Monad.IO.Class (liftIO)
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Request (AuthorizationCodeRequest (..))
-import qualified Data.Text as T
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
-  , CodeVerifier (..)
-  , RedirectUri (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  CodeVerifier (..),
+  RedirectUri (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.Fake (Fake, runFake, setNow)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , vaultOf
-  , confidential
-  , exchangeRequest
-  , publicClient
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  confidential,
+  exchangeRequest,
+  publicClient,
+  vaultOf,
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf)
 import Hx.OAuth2.Server.Token
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (findToken)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -108,7 +109,7 @@ revokesWhatAReplayIssued = testCase "a replay revokes what the code issued" $ do
           (vaultTokens vault)
           (fingerprintOf (reveal (issuedAccessToken issued)))
           (Instant 1000)
-  fmap (const ()) alive @?= Nothing
+  void alive @?= Nothing
 
 refusesAnotherClient :: TestTree
 refusesAnotherClient = testCase "another client may not exchange the code" $ do
@@ -121,7 +122,9 @@ refusesTheWrongVerifier = testCase "the proof key must match" $ do
   fmap errorCode (asError r) @?= Just InvalidGrant
  where
   wrongVerifier q =
-    q{exchangedVerifier = CodeVerifier "0000000000000000000000000000000000000000000"}
+    q
+      { exchangedVerifier = CodeVerifier "0000000000000000000000000000000000000000000"
+      }
 
 refusesAMissingRedirect :: TestTree
 refusesAMissingRedirect = testCase "the endpoint must be presented again" $ do

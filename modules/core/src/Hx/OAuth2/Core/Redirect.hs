@@ -1,20 +1,20 @@
-module Hx.OAuth2.Core.Redirect
-  ( RedirectError (..)
-  , RedirectKind (..)
-  , ValidRedirect
-  , redirectValue
-  , redirectKind
-  , parseRedirect
-  , matchesRegistered
-  , selectRedirect
-  , appendQuery
-  ) where
+module Hx.OAuth2.Core.Redirect (
+  RedirectError (..),
+  RedirectKind (..),
+  ValidRedirect,
+  redirectValue,
+  redirectKind,
+  parseRedirect,
+  matchesRegistered,
+  selectRedirect,
+  appendQuery,
+) where
 
 import Data.List (find, intercalate)
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Types (RedirectUri (..))
-import qualified Network.URI as U
+import Network.URI qualified as U
 
 data RedirectError
   = NotAbsolute
@@ -93,7 +93,9 @@ selectRedirect registered requested =
   case (registered, requested) of
     ([], _) -> Left NoRedirectRegistered
     (_, Just r) ->
-      maybe (Left RedirectNotRegistered) Right
+      maybe
+        (Left RedirectNotRegistered)
+        Right
         (find (matchesRegistered r) registered)
     ([only], Nothing) -> Right only
     (_ : _, Nothing) -> Left RedirectRequired

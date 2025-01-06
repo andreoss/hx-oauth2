@@ -1,27 +1,28 @@
 module Hx.OAuth2.Server.AuthorizeTest (tests) where
 
+import Control.Monad (void)
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Redirect (redirectValue)
 import Hx.OAuth2.Core.Request (AuthorizationRequest (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , RedirectUri (..)
-  , Sensitive (..)
-  , StateValue (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  RedirectUri (..),
+  Sensitive (..),
+  StateValue (..),
+ )
 import Hx.OAuth2.Server.Authorize
 import Hx.OAuth2.Server.Consent (Consent (..), Decision (..))
 import Hx.OAuth2.Server.Fake (Fake, runFake)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , confidential
-  , publicClient
-  , redirectOf
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  confidential,
+  publicClient,
+  redirectOf,
+ )
 import Hx.OAuth2.Store.Memory (newClientStore, newCodeStore)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
@@ -126,7 +127,7 @@ defaultsToRegisteredScope = testCase "an absent scope takes the registration" $ 
     runFake
       (Instant 1000)
       (authorize store codes agreeable defaultLifetimes "alice" request)
-  fmap (const ()) granted @?= Right ()
+  void granted @?= Right ()
  where
   request =
     (authorizationRequest (ClientId "app") "")
@@ -169,7 +170,7 @@ narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
     runFake
       (Instant 1000)
       (authorize store codes sparing defaultLifetimes "alice" request)
-  fmap (const ()) outcome @?= Right ()
+  void outcome @?= Right ()
  where
   request = authorizationRequest (ClientId "web") "read write"
   sparing =

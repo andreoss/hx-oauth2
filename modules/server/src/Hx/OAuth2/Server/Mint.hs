@@ -1,24 +1,24 @@
-module Hx.OAuth2.Server.Mint
-  ( Claims (..)
-  , Minter (..)
-  , opaque
-  , signed
-  , claimsOf
-  ) where
+module Hx.OAuth2.Server.Mint (
+  Claims (..),
+  Minter (..),
+  opaque,
+  signed,
+  claimsOf,
+) where
 
 import Data.Aeson (Value, object, (.=))
 import Data.Text (Text)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Scope (Scopes)
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , Issuer (..)
-  , Jti (..)
-  , ResourceIndicator (..)
-  , Subject (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  Issuer (..),
+  Jti (..),
+  ResourceIndicator (..),
+  Subject (..),
+ )
 import Hx.OAuth2.Jose.Keys (SigningKey)
 import Hx.OAuth2.Jose.Sign (signCompact)
 import Hx.OAuth2.Server.Issue (freshSecret)
@@ -46,7 +46,7 @@ opaque = Minter (\_ -> Right <$> freshSecret)
 
 signed :: (Applicative m) => SigningKey -> Minter m
 signed key =
-  Minter (\claims -> pure (signCompact key "at+jwt" (claimsOf claims)))
+  Minter (pure . signCompact key "at+jwt" . claimsOf)
 
 claimsOf :: Claims -> Value
 claimsOf claims =

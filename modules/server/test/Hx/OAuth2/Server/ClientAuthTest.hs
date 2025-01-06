@@ -2,17 +2,17 @@ module Hx.OAuth2.Server.ClientAuthTest (tests) where
 
 import Hx.OAuth2.Core.Client (clientIdentifier)
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
+import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
 import Hx.OAuth2.Server.ClientAuth
-import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Fake (runFake)
-import Hx.OAuth2.Server.Fixture
-  ( confidential
-  , publicClient
-  , secret
-  , testIssuer
-  )
+import Hx.OAuth2.Server.Fixture (
+  confidential,
+  publicClient,
+  secret,
+  testIssuer,
+ )
 import Hx.OAuth2.Store.Memory (newClientStore)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))

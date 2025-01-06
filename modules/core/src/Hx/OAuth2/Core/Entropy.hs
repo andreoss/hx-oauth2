@@ -1,7 +1,7 @@
-module Hx.OAuth2.Core.Entropy
-  ( MonadEntropy (..)
-  , tokenBytes
-  ) where
+module Hx.OAuth2.Core.Entropy (
+  MonadEntropy (..),
+  tokenBytes,
+) where
 
 import Data.ByteString (ByteString)
 

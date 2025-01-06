@@ -1,23 +1,23 @@
-module Hx.OAuth2.Jose.Digest
-  ( sha256
-  , sha256Text
-  , constantTimeEq
-  , hashSecret
-  , verifySecret
-  , challengeOf
-  ) where
+module Hx.OAuth2.Jose.Digest (
+  sha256,
+  sha256Text,
+  constantTimeEq,
+  hashSecret,
+  verifySecret,
+  challengeOf,
+) where
 
 import Crypto.Hash (SHA256 (..), hashWith)
 import Data.ByteArray (constEq, convert)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
-import qualified Data.Text.Encoding as TE
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Core.Client (SecretHash (..))
-import Hx.OAuth2.Core.Types
-  ( CodeChallenge (..)
-  , CodeVerifier (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  CodeChallenge (..),
+  CodeVerifier (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Jose.Base64 (encodeBase64Url)
 
 sha256 :: ByteString -> ByteString

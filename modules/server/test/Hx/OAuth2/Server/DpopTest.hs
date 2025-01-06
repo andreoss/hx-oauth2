@@ -1,8 +1,9 @@
 module Hx.OAuth2.Server.DpopTest (tests) where
 
+import Control.Monad (void)
 import Data.Aeson (Value, object, (.=))
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
 import Hx.OAuth2.Jose.Keys (SigningKey, publishedKey)
@@ -55,7 +56,7 @@ acceptsAGoodProof :: IO SigningKey -> TestTree
 acceptsAGoodProof held = testCase "a timely proof is accepted" $ do
   key <- held
   outcome <- checked (proofOf key "POST" target "one" 1000)
-  fmap (const ()) outcome @?= Right ()
+  void outcome @?= Right ()
 
 bindsToTheKey :: IO SigningKey -> TestTree
 bindsToTheKey held = testCase "the proof names the key it was made with" $ do
@@ -69,8 +70,19 @@ refusesAReplay held = testCase "the same proof is refused twice" $ do
   key <- held
   cache <- newReplayCache 300
   outcome <- runFake (Instant 1000) $ do
-    _ <- checkProof cache defaultLifetimes "POST" target (proofOf key "POST" target "three" 1000)
-    checkProof cache defaultLifetimes "POST" target (proofOf key "POST" target "three" 1000)
+    _ <-
+      checkProof
+        cache
+        defaultLifetimes
+        "POST"
+        target
+        (proofOf key "POST" target "three" 1000)
+    checkProof
+      cache
+      defaultLifetimes
+      "POST"
+      target
+      (proofOf key "POST" target "three" 1000)
   fmap errorCode (asError outcome) @?= Just InvalidDpopProof
 
 refusesAnotherMethod :: IO SigningKey -> TestTree

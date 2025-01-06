@@ -1,8 +1,8 @@
-module Hx.OAuth2.Server.Consent
-  ( Decision (..)
-  , Consent (..)
-  , permissive
-  ) where
+module Hx.OAuth2.Server.Consent (
+  Decision (..),
+  Consent (..),
+  permissive,
+) where
 
 import Hx.OAuth2.Core.Client (Client)
 import Hx.OAuth2.Core.Scope (Scopes)

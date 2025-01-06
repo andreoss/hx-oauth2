@@ -1,21 +1,22 @@
 module Hx.OAuth2.Server.AssertionTest (tests) where
 
 import Data.Aeson (Value, object, (.=))
+import Data.Either (fromRight)
 import Data.Text (Text)
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , clientIdentifier
-  )
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  clientIdentifier,
+ )
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (ClientId (..), ClientSecret (..))
 import Hx.OAuth2.Jose.Keys (SigningKey, publishedKey)
-import Hx.OAuth2.Jose.Sign
-  ( generateSigningKey
-  , signCompact
-  , signWithSecret
-  )
+import Hx.OAuth2.Jose.Sign (
+  generateSigningKey,
+  signCompact,
+  signWithSecret,
+ )
 import Hx.OAuth2.Server.ClientAuth
 import Hx.OAuth2.Server.Dpop (newReplayCache)
 import Hx.OAuth2.Server.Fake (runFake)
@@ -65,7 +66,7 @@ outcome client assertion = do
 
 signedBy :: SigningKey -> Text -> Int -> Text
 signedBy key identifier expiry =
-  either (const "") id (signCompact key "JWT" (assertionClaims identifier expiry))
+  fromRight "" (signCompact key "JWT" (assertionClaims identifier expiry))
 
 tests :: TestTree
 tests =
@@ -115,7 +116,7 @@ refusesAnotherAudience held = testCase "an assertion for another server is refus
           , "exp" .= (2000 :: Int)
           , "jti" .= ("four" :: Text)
           ]
-  r <- outcome (holder key) (either (const "") id (signCompact key "JWT" claims))
+  r <- outcome (holder key) (fromRight "" (signCompact key "JWT" claims))
   fmap errorCode (asError r) @?= Just InvalidClient
 
 refusesAnotherKey :: IO SigningKey -> TestTree
@@ -127,12 +128,18 @@ refusesAnotherKey held = testCase "an assertion signed elsewhere is refused" $ d
 
 acceptsASharedSecretAssertion :: TestTree
 acceptsASharedSecretAssertion = testCase "a shared secret assertion is accepted" $ do
-  r <- outcome sharing (either (const "") id (signWithSecret "shared" (assertionClaims "six" 2000)))
+  r <-
+    outcome
+      sharing
+      (fromRight "" (signWithSecret "shared" (assertionClaims "six" 2000)))
   r @?= Right (ClientId "web")
 
 refusesAnotherSharedSecret :: TestTree
 refusesAnotherSharedSecret = testCase "another shared secret is refused" $ do
-  r <- outcome sharing (either (const "") id (signWithSecret "other" (assertionClaims "seven" 2000)))
+  r <-
+    outcome
+      sharing
+      (fromRight "" (signWithSecret "other" (assertionClaims "seven" 2000)))
   fmap errorCode (asError r) @?= Just InvalidClient
 
 asError :: Either OAuthError a -> Maybe OAuthError

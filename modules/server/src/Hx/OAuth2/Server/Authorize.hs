@@ -1,46 +1,46 @@
-module Hx.OAuth2.Server.Authorize
-  ( Granted (..)
-  , Refusal (..)
-  , authorize
-  ) where
+module Hx.OAuth2.Server.Authorize (
+  Granted (..),
+  Refusal (..),
+  authorize,
+) where
 
-import qualified Data.Text as T
-import Hx.OAuth2.Core.Client
-  ( Client (..)
-  , GrantType (..)
-  , allowsGrant
-  )
+import Data.Text qualified as T
+import Hx.OAuth2.Core.Client (
+  Client (..),
+  GrantType (..),
+  allowsGrant,
+ )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
-import Hx.OAuth2.Core.Redirect
-  ( ValidRedirect
-  , redirectValue
-  , selectRedirect
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Redirect (
+  ValidRedirect,
+  redirectValue,
+  selectRedirect,
+ )
 import Hx.OAuth2.Core.Request (AuthorizationRequest (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time
-  ( Lifetimes (..)
-  , MonadClock (..)
-  , expiresAt
-  )
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
-  , StateValue
-  , Subject
-  )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Time (
+  Lifetimes (..),
+  MonadClock (..),
+  expiresAt,
+ )
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  StateValue,
+  Subject,
+ )
 import Hx.OAuth2.Server.Consent (Consent (..), Decision (..))
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
-import Hx.OAuth2.Store.Ports
-  ( ClientStore (..)
-  , CodeStore (..)
-  , StoredCode (..)
-  )
+import Hx.OAuth2.Store.Ports (
+  ClientStore (..),
+  CodeStore (..),
+  StoredCode (..),
+ )
 
 data Granted = Granted
   { grantedCode :: AuthorizationCode

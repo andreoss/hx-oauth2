@@ -1,47 +1,47 @@
-module Hx.OAuth2.Http.Api
-  ( Api
-  , AuthorizeEndpoint
-  , TokenEndpoint
-  , IntrospectEndpoint
-  , RevokeEndpoint
-  , DeviceEndpoint
-  , PushedEndpoint
-  , RegisterEndpoint
-  , RegistrationEndpoint
-  , ForgetEndpoint
-  , KeysEndpoint
-  , HealthEndpoint
-  , ResourceEndpoint
-  , MetadataEndpoint
-  , Redirected
-  , Issued'
-  , Inspected
-  , Withdrawn
-  , Begun
-  , Published
-  , Enrolled
-  , Accepted
-  , Described
-  , Guarded
-  , api
-  ) where
+module Hx.OAuth2.Http.Api (
+  Api,
+  AuthorizeEndpoint,
+  TokenEndpoint,
+  IntrospectEndpoint,
+  RevokeEndpoint,
+  DeviceEndpoint,
+  PushedEndpoint,
+  RegisterEndpoint,
+  RegistrationEndpoint,
+  ForgetEndpoint,
+  KeysEndpoint,
+  HealthEndpoint,
+  ResourceEndpoint,
+  MetadataEndpoint,
+  Redirected,
+  Issued',
+  Inspected,
+  Withdrawn,
+  Begun,
+  Published,
+  Enrolled,
+  Accepted,
+  Described,
+  Guarded,
+  api,
+) where
 
+import Data.Aeson (Value)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Hx.OAuth2.Core.Request (Params)
-import Data.Aeson (Value)
 import Hx.OAuth2.Http.Form ()
 import Hx.OAuth2.Http.Media (JwkSetJson)
-import Hx.OAuth2.Http.Wire
-  ( DeviceResponse
-  , RegistrationResponse
-  , PushedResponse
-  , HealthResponse
-  , ResourceMetadata
-  , IntrospectionResponse
-  , Metadata
-  , TokenResponse
-  )
+import Hx.OAuth2.Http.Wire (
+  DeviceResponse,
+  HealthResponse,
+  IntrospectionResponse,
+  Metadata,
+  PushedResponse,
+  RegistrationResponse,
+  ResourceMetadata,
+  TokenResponse,
+ )
 import Servant.API
 
 type Redirected =

@@ -1,35 +1,35 @@
-module Hx.OAuth2.Server.Inspect
-  ( Inspection (..)
-  , inactive
-  , introspect
-  , revoke
-  ) where
+module Hx.OAuth2.Server.Inspect (
+  Inspection (..),
+  inactive,
+  introspect,
+  revoke,
+) where
 
 import Control.Monad (forM_)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (InvalidGrant)
-  , OAuthError
-  , describe
-  , oauthError
-  )
+import Hx.OAuth2.Core.Error (
+  ErrorCode (InvalidGrant),
+  OAuthError,
+  describe,
+  oauthError,
+ )
 import Hx.OAuth2.Core.Request (TokenPresentation (..))
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant (..), MonadClock (..))
-import Hx.OAuth2.Core.Types
-  ( ClientId
-  , ResourceIndicator
-  , Subject
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId,
+  ResourceIndicator,
+  Subject,
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf)
 import Hx.OAuth2.Server.Token (Vault (..))
-import Hx.OAuth2.Store.Ports
-  ( RefreshStore (..)
-  , StoredRefresh (..)
-  , StoredToken (..)
-  , TokenStore (..)
-  )
+import Hx.OAuth2.Store.Ports (
+  RefreshStore (..),
+  StoredRefresh (..),
+  StoredToken (..),
+  TokenStore (..),
+ )
 
 data Inspection = Inspection
   { inspectedActive :: Bool

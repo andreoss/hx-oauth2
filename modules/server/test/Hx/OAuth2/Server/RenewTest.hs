@@ -1,34 +1,36 @@
 module Hx.OAuth2.Server.RenewTest (tests) where
 
+import Control.Monad (void)
 import Control.Monad.IO.Class (liftIO)
+import Data.Maybe (fromMaybe)
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , RefreshRequest (..)
-  )
-import qualified Data.Text as T
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  RefreshRequest (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
 import Hx.OAuth2.Core.Types (RefreshToken (..), Sensitive (..))
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.Fake (Fake, runFake, setNow)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , vaultOf
-  , codeOnly
-  , confidential
-  , exchangeRequest
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  codeOnly,
+  confidential,
+  exchangeRequest,
+  vaultOf,
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf)
 import Hx.OAuth2.Server.Token
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (findToken)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -57,7 +59,7 @@ granted client rest = do
 renewal :: Issued -> RefreshRequest
 renewal issued =
   RefreshRequest
-    { renewedToken = maybe (RefreshToken "") id (issuedRefreshToken issued)
+    { renewedToken = fromMaybe (RefreshToken "") (issuedRefreshToken issued)
     , renewedScope = Nothing
     , renewedClient = Nothing
     , renewedResources = []
@@ -86,7 +88,7 @@ issuesARenewal = testCase "a registered client may renew" $ do
 withholdsWhenNotRegistered :: TestTree
 withholdsWhenNotRegistered = testCase "a client not registered gets none" $ do
   r <- granted codeOnly (\issued _ -> pure (issuedRefreshToken issued))
-  fmap (const ()) r @?= Nothing
+  void r @?= Nothing
 
 rotatesTheToken :: TestTree
 rotatesTheToken = testCase "renewal answers with a different token" $ do
@@ -119,7 +121,7 @@ revokesTheLineageOnReuse = testCase "a reuse revokes the lineage" $ do
           (vaultTokens vault)
           (fingerprintOf (reveal (issuedAccessToken later)))
           (Instant 1000)
-  fmap (const ()) alive @?= Nothing
+  void alive @?= Nothing
 
 narrowsTheScope :: TestTree
 narrowsTheScope = testCase "a narrower scope is granted" $ do

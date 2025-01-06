@@ -1,31 +1,32 @@
-module Hx.OAuth2.Server.ClientAuth
-  ( Presented (..)
-  , presentedClient
-  , authenticate
-  ) where
+module Hx.OAuth2.Server.ClientAuth (
+  Presented (..),
+  presentedClient,
+  authenticate,
+) where
 
 import Data.Aeson (Value (..))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Either (rights)
 import Data.Text (Text)
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , SecretHash (..)
-  )
-import Hx.OAuth2.Core.Time
-  ( Instant (..)
-  , MonadClock (..)
-  , hasExpired
-  )
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  SecretHash (..),
+ )
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError, describe, oauthError)
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , Issuer (..)
-  , Jti (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Time (
+  Instant (..),
+  MonadClock (..),
+  hasExpired,
+ )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  Issuer (..),
+  Jti (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Jose.Digest (hashSecret, verifySecret)
 import Hx.OAuth2.Jose.Sign (verifyWithKey, verifyWithSecret)
 import Hx.OAuth2.Server.Dpop (ReplayCache (..))
@@ -121,7 +122,7 @@ claimsOfAssertion client assertion = case clientAuthMethod client of
   _ -> Left "the method does not take an assertion"
  where
   attempt key = verifyWithKey key Nothing assertion
-  firstRight outcomes = case [value | Right value <- outcomes] of
+  firstRight outcomes = case rights outcomes of
     value : _ -> Right value
     [] -> Left "the assertion does not verify"
 
@@ -133,15 +134,12 @@ wellFormed (Issuer name) client current claims = do
   audience <- text "aud"
   expiry <- number "exp"
   identifier <- text "jti"
-  if issuedBy /= named || subject /= named
+  if issuedBy /= named
+    || subject /= named
+    || (audience /= name && audience /= name <> "/token")
+    || hasExpired (Instant (fromIntegral expiry)) current
     then Left rejected
-    else
-      if audience /= name && audience /= name <> "/token"
-        then Left rejected
-        else
-          if hasExpired (Instant (fromIntegral expiry)) current
-            then Left rejected
-            else Right (Jti identifier)
+    else Right (Jti identifier)
  where
   ClientId named = clientIdentifier client
   text name' = case claims of

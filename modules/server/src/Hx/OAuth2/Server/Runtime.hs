@@ -1,8 +1,8 @@
-module Hx.OAuth2.Server.Runtime
-  ( App
-  , runApp
-  , application
-  ) where
+module Hx.OAuth2.Server.Runtime (
+  App,
+  runApp,
+  application,
+) where
 
 import Control.Monad.Error.Class (MonadError)
 import Control.Monad.IO.Class (MonadIO (..))
@@ -12,13 +12,13 @@ import Hx.OAuth2.Core.Time (Instant, MonadClock (..))
 import Hx.OAuth2.Http.Api (api)
 import Hx.OAuth2.Jose.Entropy ()
 import Hx.OAuth2.Server.Http (Environment, handlers)
-import Servant
-  ( Application
-  , Handler
-  , ServerError
-  , hoistServer
-  , serve
-  )
+import Servant (
+  Application,
+  Handler,
+  ServerError,
+  hoistServer,
+  serve,
+ )
 
 newtype App a = App {runApp :: Handler a}
   deriving newtype

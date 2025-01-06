@@ -1,66 +1,67 @@
-module Hx.OAuth2.Server.Token
-  ( Vault (..)
-  , Issued (..)
-  , Grant (..)
-  , issue
-  , exchange
-  , renew
-  , grantDirectly
-  ) where
+module Hx.OAuth2.Server.Token (
+  Vault (..),
+  Issued (..),
+  Grant (..),
+  issue,
+  exchange,
+  renew,
+  grantDirectly,
+) where
 
 import Control.Monad (forM_)
-import Hx.OAuth2.Core.Client
-  ( Client (..)
-  , GrantType (..)
-  , allowsGrant
-  , isPublic
-  )
-import Hx.OAuth2.Core.Entropy (MonadEntropy)
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError
-  , describe
-  , oauthError
-  )
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , DirectRequest (..)
-  , RefreshRequest (..)
-  )
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Hx.OAuth2.Core.Client (
+  Client (..),
+  GrantType (..),
+  allowsGrant,
+  isPublic,
+ )
+import Hx.OAuth2.Core.Entropy (MonadEntropy)
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError,
+  describe,
+  oauthError,
+ )
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  DirectRequest (..),
+  RefreshRequest (..),
+ )
 import Hx.OAuth2.Core.Scope (Scopes)
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time
-  ( Instant
-  , Lifetimes (..)
-  , MonadClock (..)
-  , Seconds
-  , expiresAt
-  )
-import Hx.OAuth2.Core.Types
-  ( AccessToken (..)
-  , ClientId (..)
-  , FamilyId (..)
-  , RefreshToken (..)
-  , ResourceIndicator
-  , Issuer
-  , Jti (..)
-  , Sensitive (..)
-  , Subject (..)
-  )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Time (
+  Instant,
+  Lifetimes (..),
+  MonadClock (..),
+  Seconds,
+  expiresAt,
+ )
+import Hx.OAuth2.Core.Types (
+  AccessToken (..),
+  ClientId (..),
+  FamilyId (..),
+  Issuer,
+  Jti (..),
+  RefreshToken (..),
+  ResourceIndicator,
+  Sensitive (..),
+  Subject (..),
+ )
 import Hx.OAuth2.Jose.Digest (challengeOf)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
 import Hx.OAuth2.Server.Mint (Claims (..), Minter (..))
-import Hx.OAuth2.Store.Ports
-  ( CodeOutcome (..)
-  , CodeStore (..)
-  , RefreshOutcome (..)
-  , RefreshStore (..)
-  , StoredCode (..)
-  , StoredRefresh (..)
-  , StoredToken (..)
-  , TokenStore (..)
-  )
+import Hx.OAuth2.Store.Ports (
+  CodeOutcome (..),
+  CodeStore (..),
+  RefreshOutcome (..),
+  RefreshStore (..),
+  StoredCode (..),
+  StoredRefresh (..),
+  StoredToken (..),
+  TokenStore (..),
+ )
 
 data Vault m = Vault
   { vaultCodes :: CodeStore m
@@ -169,7 +170,7 @@ renew vault lifetimes client request = do
                 , grantConfirmation = Nothing
                 }
      where
-      asked = maybe (refreshScope held) id (renewedScope request)
+      asked = fromMaybe (refreshScope held) (renewedScope request)
  where
   fingerprint = fingerprintOf (reveal (renewedToken request))
   revoke family = do
@@ -219,7 +220,7 @@ grantDirectly vault lifetimes client request
             , grantConfirmation = Nothing
             }
  where
-  asked = maybe (clientScopes client) id (directScope request)
+  asked = fromMaybe (clientScopes client) (directScope request)
   unauthorized = oauthError UnauthorizedClient
   wrongScope = oauthError InvalidScope
 
@@ -238,7 +239,7 @@ issue vault lifetimes current grant = do
       Claims
         { claimIssuer = vaultIssuer vault
         , claimSubject =
-            maybe (subjectOfClient (grantOwner grant)) id (grantSubject grant)
+            fromMaybe (subjectOfClient (grantOwner grant)) (grantSubject grant)
         , claimAudience = grantResources grant
         , claimClient = grantOwner grant
         , claimActor = grantActor grant

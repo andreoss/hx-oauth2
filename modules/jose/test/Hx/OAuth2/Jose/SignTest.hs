@@ -1,11 +1,11 @@
 module Hx.OAuth2.Jose.SignTest (tests) where
 
 import Data.Aeson (Value (..), object, (.=))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List (sort)
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Jose.Keys
 import Hx.OAuth2.Jose.Sign
 import Jose.Jwa (JwsAlg (..))
@@ -51,7 +51,8 @@ refusesATamperedPayload held = testCase "a changed payload is refused" $ do
   (key, compact) <- signedWith held
   case T.splitOn "." compact of
     [header, _, signature] ->
-      isLeft (verifyCompact key "at+jwt" (T.intercalate "." [header, "eyJhIjoxfQ", signature]))
+      isLeft
+        (verifyCompact key "at+jwt" (T.intercalate "." [header, "eyJhIjoxfQ", signature]))
         @?= True
     _ -> assertFailure "not a compact signature"
 

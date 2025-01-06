@@ -1,17 +1,17 @@
-module Hx.OAuth2.Server.Fake
-  ( Fake
-  , runFake
-  , setNow
-  ) where
+module Hx.OAuth2.Server.Fake (
+  Fake,
+  runFake,
+  setNow,
+) where
 
 import Control.Monad.IO.Class (MonadIO (..))
-import Control.Monad.Trans.State.Strict
-  ( StateT
-  , evalStateT
-  , get
-  , modify'
-  )
-import qualified Data.ByteString as BS
+import Control.Monad.Trans.State.Strict (
+  StateT,
+  evalStateT,
+  get,
+  modify',
+ )
+import Data.ByteString qualified as BS
 import Hx.OAuth2.Core.Entropy (MonadEntropy (..))
 import Hx.OAuth2.Core.Time (Instant (..), MonadClock (..))
 

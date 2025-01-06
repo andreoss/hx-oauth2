@@ -1,66 +1,67 @@
-module Hx.OAuth2.Core.Request
-  ( Params
-  , fromPairs
-  , paramValue
-  , pairsOfParams
-  , RequestError (..)
-  , Decoded
-  , ResponseType (..)
-  , ChallengeMethod (..)
-  , AuthorizationRequest (..)
-  , AuthorizationCodeRequest (..)
-  , RefreshRequest (..)
-  , DirectRequest (..)
-  , DeviceRequest (..)
-  , ExchangeRequest (..)
-  , TokenType (..)
-  , DeviceAuthorizationRequest (..)
-  , TokenRequest (..)
-  , TokenHint (..)
-  , TokenPresentation (..)
-  , decodeAuthorizationRequest
-  , decodeTokenRequest
-  , decodeTokenPresentation
-  , decodeDeviceAuthorization
-  , deviceAuthorizationParams
-  , presentationParams
-  , RegistrationRequest (..)
-  , decodeRegistration
-  , toOAuthError
-  , authorizationParams
-  , tokenParams
-  ) where
+module Hx.OAuth2.Core.Request (
+  Params,
+  fromPairs,
+  paramValue,
+  pairsOfParams,
+  RequestError (..),
+  Decoded,
+  ResponseType (..),
+  ChallengeMethod (..),
+  AuthorizationRequest (..),
+  AuthorizationCodeRequest (..),
+  RefreshRequest (..),
+  DirectRequest (..),
+  DeviceRequest (..),
+  ExchangeRequest (..),
+  TokenType (..),
+  DeviceAuthorizationRequest (..),
+  TokenRequest (..),
+  TokenHint (..),
+  TokenPresentation (..),
+  decodeAuthorizationRequest,
+  decodeTokenRequest,
+  decodeTokenPresentation,
+  decodeDeviceAuthorization,
+  deviceAuthorizationParams,
+  presentationParams,
+  RegistrationRequest (..),
+  decodeRegistration,
+  toOAuthError,
+  authorizationParams,
+  tokenParams,
+) where
 
 import Data.Aeson (Value (..))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
-import qualified Data.Foldable
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Data.Foldable qualified
 import Data.List.NonEmpty (NonEmpty (..))
-import qualified Data.List.NonEmpty as NE
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import qualified Data.Text as T
-import Hx.OAuth2.Core.Error
-  ( ErrorCode (..)
-  , OAuthError (..)
-  , oauthError
-  )
+import Data.Text qualified as T
+import Hx.OAuth2.Core.Error (
+  ErrorCode (..),
+  OAuthError (..),
+  oauthError,
+ )
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
 import Hx.OAuth2.Core.Scope (Scopes, empty, parseScopes)
-import Hx.OAuth2.Core.Types
-  ( AccessToken (..)
-  , Audience (..)
-  , AuthorizationCode (..)
-  , ClientId (..)
-  , CodeChallenge (..)
-  , CodeVerifier (..)
-  , DeviceCode (..)
-  , RedirectUri (..)
-  , RefreshToken (..)
-  , ResourceIndicator (..)
-  , StateValue (..)
-  )
+import Hx.OAuth2.Core.Types (
+  AccessToken (..),
+  Audience (..),
+  AuthorizationCode (..),
+  ClientId (..),
+  CodeChallenge (..),
+  CodeVerifier (..),
+  DeviceCode (..),
+  RedirectUri (..),
+  RefreshToken (..),
+  ResourceIndicator (..),
+  StateValue (..),
+ )
 import Hx.OAuth2.Core.Validation (Validation (..), andThen, failure)
 
 newtype Params = Params (Map Text [Text])
@@ -264,28 +265,28 @@ decodeTokenRequest :: Params -> Decoded TokenRequest
 decodeTokenRequest p =
   known tokenParams p
     *> ( required "grant_type" p `andThen` \case
-          "authorization_code" ->
-            AuthorizationCodeGrant <$> authorizationCode
-          "refresh_token" -> RefreshGrant <$> renewal
-          "client_credentials" -> ClientCredentialsGrant <$> direct
-          "urn:ietf:params:oauth:grant-type:device_code" ->
-            DeviceGrant <$> polled
-          "urn:ietf:params:oauth:grant-type:token-exchange" ->
-            ExchangeGrant <$> traded
-          other ->
-            refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
+           "authorization_code" ->
+             AuthorizationCodeGrant <$> authorizationCode
+           "refresh_token" -> RefreshGrant <$> renewal
+           "client_credentials" -> ClientCredentialsGrant <$> direct
+           "urn:ietf:params:oauth:grant-type:device_code" ->
+             DeviceGrant <$> polled
+           "urn:ietf:params:oauth:grant-type:token-exchange" ->
+             ExchangeGrant <$> traded
+           other ->
+             refuse UnsupportedGrantType "grant_type" ("unsupported: " <> other)
        )
  where
   authorizationCode =
-    AuthorizationCodeRequest
-      <$> (AuthorizationCode <$> required "code" p)
+    AuthorizationCodeRequest . AuthorizationCode
+      <$> required "code" p
       <*> (fmap RedirectUri <$> single "redirect_uri" p)
       <*> verifier
       <*> (fmap ClientId <$> single "client_id" p)
       <*> traverse indicator (values "resource" p)
   traded =
-    ExchangeRequest
-      <$> (AccessToken <$> required "subject_token" p)
+    ExchangeRequest . AccessToken
+      <$> required "subject_token" p
       <*> actorToken
       <*> pure (map Audience (values "audience" p))
       <*> traverse indicator (values "resource" p)
@@ -305,16 +306,16 @@ decodeTokenRequest p =
       Just other ->
         refuse InvalidRequest name ("unsupported: " <> other)
   polled =
-    DeviceRequest
-      <$> (DeviceCode <$> required "device_code" p)
+    DeviceRequest . DeviceCode
+      <$> required "device_code" p
       <*> (fmap ClientId <$> single "client_id" p)
   direct =
     DirectRequest
       <$> renewedScopes
       <*> traverse indicator (values "resource" p)
   renewal =
-    RefreshRequest
-      <$> (RefreshToken <$> required "refresh_token" p)
+    RefreshRequest . RefreshToken
+      <$> required "refresh_token" p
       <*> renewedScopes
       <*> (fmap ClientId <$> single "client_id" p)
       <*> traverse indicator (values "resource" p)
@@ -344,9 +345,9 @@ isResource raw =
  where
   scheme = T.takeWhile (/= ':') raw
   plain c =
-    (c >= 'a' && c <= 'z')
-      || (c >= 'A' && c <= 'Z')
-      || (c >= '0' && c <= '9')
+    isAsciiLower c
+      || isAsciiUpper c
+      || isDigit c
       || c `elem` ("+-." :: String)
 
 isChallenge :: Text -> Bool
@@ -357,9 +358,9 @@ isChallenge t =
     && T.all unreserved t
  where
   unreserved c =
-    (c >= 'A' && c <= 'Z')
-      || (c >= 'a' && c <= 'z')
-      || (c >= '0' && c <= '9')
+    isAsciiUpper c
+      || isAsciiLower c
+      || isDigit c
       || c `elem` ("-._~" :: String)
 
 toOAuthError :: NonEmpty RequestError -> OAuthError
@@ -426,8 +427,8 @@ decodeDeviceAuthorization :: Params -> Decoded DeviceAuthorizationRequest
 decodeDeviceAuthorization p =
   known deviceAuthorizationParams p
     *> ( DeviceAuthorizationRequest
-          <$> asked
-          <*> traverse indicator (values "resource" p)
+           <$> asked
+           <*> traverse indicator (values "resource" p)
        )
  where
   asked =

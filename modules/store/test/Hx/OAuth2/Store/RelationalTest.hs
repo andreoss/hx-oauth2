@@ -1,22 +1,23 @@
 module Hx.OAuth2.Store.RelationalTest (tests) where
 
 import Control.Exception (bracket)
+import Control.Monad (void)
 import Data.Aeson (object, (.=))
-import qualified Data.ByteString.Char8 as BC
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  )
+import Data.ByteString.Char8 qualified as BC
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+ )
 import Hx.OAuth2.Core.Redirect (parseRedirect)
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , Fingerprint (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  Fingerprint (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Store.Ports
 import Hx.OAuth2.Store.Relational
 import System.Directory (removeFile)
@@ -32,7 +33,8 @@ registered =
   Client
     { clientIdentifier = ClientId "web"
     , clientSecretHash = Nothing
-    , clientRedirects = either (const []) pure (parseRedirect "https://client.example/cb")
+    , clientRedirects =
+        either (const []) pure (parseRedirect "https://client.example/cb")
     , clientGrants = [AuthorizationCodeGrantType, RefreshTokenGrantType]
     , clientScopes = Scope.fromList ["read", "write"]
     , clientAuthMethod = NoAuthentication
@@ -128,7 +130,9 @@ keepsAClient = testCase "a client is read back as it was written" $
     let store = relationalClientStore schema
     saveClient store registered (fingerprint "r")
     found <- findClient store (ClientId "web")
-    fmap (\c -> (clientIdentifier c, clientGrants c, Scope.renderScopes (clientScopes c))) found
+    fmap
+      (\c -> (clientIdentifier c, clientGrants c, Scope.renderScopes (clientScopes c)))
+      found
       @?= Just
         ( ClientId "web"
         , [AuthorizationCodeGrantType, RefreshTokenGrantType]
@@ -142,7 +146,7 @@ forgetsAClient = testCase "a forgotten client is gone" $
     saveClient store registered (fingerprint "r")
     forgetClient store (ClientId "web")
     found <- findClient store (ClientId "web")
-    fmap (const ()) found @?= Nothing
+    void found @?= Nothing
 
 keepsTheKeyMaterial :: TestTree
 keepsTheKeyMaterial = testCase "the key set and shared secret are read back" $
@@ -252,4 +256,4 @@ revokesALineage = testCase "revoking a lineage names its tokens" $
     attachAccess store "line" (fingerprint "a")
     revoked <- revokeFamily store "line"
     found <- findRefresh store (fingerprint "r") (Instant 50)
-    (revoked, fmap (const ()) found) @?= ([fingerprint "a"], Nothing)
+    (revoked, void found) @?= ([fingerprint "a"], Nothing)

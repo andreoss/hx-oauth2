@@ -17,14 +17,16 @@ tests =
     ]
 
 accumulates :: TestTree
-accumulates = testCase "both failures are reported" $
-  toEither (const <$> failing "a" <*> failing "b") @?= Left ["a", "b"]
+accumulates =
+  testCase "both failures are reported" $
+    toEither (const <$> failing "a" <*> failing "b") @?= Left ["a", "b"]
  where
   failing e = failure [e] :: Validation [String] Int
 
 keepsTheValue :: TestTree
-keepsTheValue = testCase "a passing check keeps its value" $
-  toEither (validate ["no" :: String] (> 0) (1 :: Int)) @?= Right 1
+keepsTheValue =
+  testCase "a passing check keeps its value" $
+    toEither (validate ["no" :: String] (> 0) (1 :: Int)) @?= Right 1
 
 identityLaw :: TestTree
 identityLaw = testProperty "the identity law holds" $ \a ->

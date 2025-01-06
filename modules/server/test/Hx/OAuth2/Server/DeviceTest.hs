@@ -1,28 +1,28 @@
 module Hx.OAuth2.Server.DeviceTest (tests) where
 
 import Control.Monad.IO.Class (liftIO)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Client (Client (..), GrantType (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
-import Hx.OAuth2.Core.Request
-  ( DeviceAuthorizationRequest (..)
-  , DeviceRequest (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (
+  DeviceAuthorizationRequest (..),
+  DeviceRequest (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( UserCode (..)
-  )
+import Hx.OAuth2.Core.Types (
+  UserCode (..),
+ )
 import Hx.OAuth2.Server.Device
 import Hx.OAuth2.Server.Fake (Fake, runFake, setNow)
 import Hx.OAuth2.Server.Fixture (codeOnly, confidential, vaultOf)
 import Hx.OAuth2.Server.Token (Issued (..), Vault (..))
-import Hx.OAuth2.Store.Memory
-  ( newCodeStore
-  , newDeviceStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newCodeStore,
+  newDeviceStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -74,7 +74,9 @@ showsAUserCode = testCase "the device is given a code to show" $ do
 
 waitsWhileUndecided :: TestTree
 waitsWhileUndecided = testCase "an undecided grant is still pending" $ do
-  r <- begun (\b devices vault -> poll vault devices defaultLifetimes capable (polling b))
+  r <-
+    begun
+      (\b devices vault -> poll vault devices defaultLifetimes capable (polling b))
   fmap errorCode (asError r) @?= Just AuthorizationPending
 
 asksToSlowDown :: TestTree

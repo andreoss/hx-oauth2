@@ -1,35 +1,35 @@
-module Hx.OAuth2.Store.Ports
-  ( ClientStore (..)
-  , StoredCode (..)
-  , CodeOutcome (..)
-  , CodeStore (..)
-  , StoredToken (..)
-  , TokenStore (..)
-  , StoredRefresh (..)
-  , RefreshOutcome (..)
-  , RefreshStore (..)
-  , DeviceState (..)
-  , StoredDevice (..)
-  , DevicePoll (..)
-  , DeviceStore (..)
-  , StoredRequest (..)
-  , RequestStore (..)
-  ) where
+module Hx.OAuth2.Store.Ports (
+  ClientStore (..),
+  StoredCode (..),
+  CodeOutcome (..),
+  CodeStore (..),
+  StoredToken (..),
+  TokenStore (..),
+  StoredRefresh (..),
+  RefreshOutcome (..),
+  RefreshStore (..),
+  DeviceState (..),
+  StoredDevice (..),
+  DevicePoll (..),
+  DeviceStore (..),
+  StoredRequest (..),
+  RequestStore (..),
+) where
 
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant, Seconds)
-import Hx.OAuth2.Core.Types
-  ( ClientId
-  , CodeChallenge
-  , FamilyId
-  , Fingerprint
-  , RedirectUri
-  , ResourceIndicator
-  , Subject
-  , UserCode
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId,
+  CodeChallenge,
+  FamilyId,
+  Fingerprint,
+  RedirectUri,
+  ResourceIndicator,
+  Subject,
+  UserCode,
+ )
 
 data ClientStore m = ClientStore
   { findClient :: ClientId -> m (Maybe Client)

@@ -1,19 +1,20 @@
-module Hx.OAuth2.Core.Client
-  ( GrantType (..)
-  , grantTypeText
-  , grantTypeFromText
-  , AuthMethod (..)
-  , authMethodText
-  , authMethodFromText
-  , SecretHash (..)
-  , Client (..)
-  , isPublic
-  , allowsGrant
-  , lifetimesFor
-  ) where
+module Hx.OAuth2.Core.Client (
+  GrantType (..),
+  grantTypeText,
+  grantTypeFromText,
+  AuthMethod (..),
+  authMethodText,
+  authMethodFromText,
+  SecretHash (..),
+  Client (..),
+  isPublic,
+  allowsGrant,
+  lifetimesFor,
+) where
 
 import Data.Aeson (Value)
 import Data.ByteString (ByteString)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Redirect (ValidRedirect)
 import Hx.OAuth2.Core.Scope (Scopes)
@@ -85,4 +86,4 @@ allowsGrant :: GrantType -> Client -> Bool
 allowsGrant g c = g `elem` clientGrants c
 
 lifetimesFor :: Lifetimes -> Client -> Lifetimes
-lifetimesFor fallback client = maybe fallback id (clientLifetimes client)
+lifetimesFor fallback client = fromMaybe fallback (clientLifetimes client)

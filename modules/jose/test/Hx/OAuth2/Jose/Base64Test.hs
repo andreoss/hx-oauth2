@@ -1,7 +1,7 @@
 module Hx.OAuth2.Jose.Base64Test (tests) where
 
-import qualified Data.ByteString as BS
-import qualified Data.Text as T
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
 import Hx.OAuth2.Jose.Base64
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -30,17 +30,21 @@ hasNoPadding =
     not . T.any (== '=') . encodeBase64Url . BS.pack
 
 refusesPadding :: TestTree
-refusesPadding = testCase "a padded value is refused" $
-  isBase64Url "YQ==" @?= False
+refusesPadding =
+  testCase "a padded value is refused" $
+    isBase64Url "YQ==" @?= False
 
 refusesStandardAlphabet :: TestTree
-refusesStandardAlphabet = testCase "the standard alphabet is refused" $
-  isBase64Url "a+b/c" @?= False
+refusesStandardAlphabet =
+  testCase "the standard alphabet is refused" $
+    isBase64Url "a+b/c" @?= False
 
 refusesTruncated :: TestTree
-refusesTruncated = testCase "a value that cannot decode is refused" $
-  isBase64Url "a" @?= False
+refusesTruncated =
+  testCase "a value that cannot decode is refused" $
+    isBase64Url "a" @?= False
 
 acceptsKnownValue :: TestTree
-acceptsKnownValue = testCase "a known value encodes as published" $
-  encodeBase64Url (BS.pack [3, 236, 255, 224, 193]) @?= "A-z_4ME"
+acceptsKnownValue =
+  testCase "a known value encodes as published" $
+    encodeBase64Url (BS.pack [3, 236, 255, 224, 193]) @?= "A-z_4ME"

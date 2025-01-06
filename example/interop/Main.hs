@@ -2,40 +2,40 @@ module Main (main) where
 
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Endpoints (endpointsUnder)
-import Hx.OAuth2.Client.Http
-  ( Failure
-  , Session (..)
-  , exchangeCode
-  , grantDirectly
-  , newSession
-  , renewToken
-  )
-import Hx.OAuth2.Client.Request
-  ( AuthStyle (..)
-  , Registration (..)
-  , authorizationUrl
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Types
-  ( AuthorizationCode (..)
-  , ClientId (..)
-  , ClientSecret (..)
-  , CodeVerifier (..)
-  , RefreshToken (..)
-  , StateValue (..)
-  )
+import Hx.OAuth2.Client.Http (
+  Failure,
+  Session (..),
+  exchangeCode,
+  grantDirectly,
+  newSession,
+  renewToken,
+ )
+import Hx.OAuth2.Client.Request (
+  AuthStyle (..),
+  Registration (..),
+  authorizationUrl,
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Types (
+  AuthorizationCode (..),
+  ClientId (..),
+  ClientSecret (..),
+  CodeVerifier (..),
+  RefreshToken (..),
+  StateValue (..),
+ )
 import Hx.OAuth2.Http.Wire (TokenResponse (..))
-import Network.HTTP.Client
-  ( Request (..)
-  , Response (..)
-  , defaultManagerSettings
-  , httpLbs
-  , newManager
-  , parseRequest
-  )
+import Network.HTTP.Client (
+  Request (..),
+  Response (..),
+  defaultManagerSettings,
+  httpLbs,
+  newManager,
+  parseRequest,
+ )
 import Network.HTTP.Types (statusCode)
 import System.Environment (lookupEnv)
 import System.Exit (exitFailure)
@@ -57,7 +57,8 @@ registration =
 
 main :: IO ()
 main = do
-  base <- T.pack . fromMaybe "http://127.0.0.1:19096" <$> lookupEnv "REFERENCE_BASE"
+  base <-
+    T.pack . fromMaybe "http://127.0.0.1:19096" <$> lookupEnv "REFERENCE_BASE"
   manager <- newManager defaultManagerSettings
   let session = newSession manager registration (endpointsUnder base)
 
@@ -89,13 +90,18 @@ main = do
 
 authorizationCode :: Session -> IO AuthorizationCode
 authorizationCode session =
-  case authorizationUrl registration (sessionEndpoints session) verifier (StateValue "xyz") of
+  case authorizationUrl
+    registration
+    (sessionEndpoints session)
+    verifier
+    (StateValue "xyz") of
     Left reason -> fail' "authorization" (T.unpack reason)
     Right target -> do
       request <- parseRequest (T.unpack target)
       response <- httpLbs request{redirectCount = 0} (sessionManager session)
       if statusCode (responseStatus response) `notElem` [302, 303]
-        then fail' "authorization" ("status " <> show (statusCode (responseStatus response)))
+        then
+          fail' "authorization" ("status " <> show (statusCode (responseStatus response)))
         else case lookup "Location" (responseHeaders response) of
           Nothing -> fail' "authorization" "no redirection"
           Just location -> case parameter "code" (TE.decodeUtf8 location) of

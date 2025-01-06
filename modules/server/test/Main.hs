@@ -1,19 +1,19 @@
 module Main (main) where
 
-import qualified Hx.OAuth2.Server.AssertionTest as AssertionTest
-import qualified Hx.OAuth2.Server.AuditTest as AuditTest
-import qualified Hx.OAuth2.Server.AuthorizeTest as AuthorizeTest
-import qualified Hx.OAuth2.Server.ClientAuthTest as ClientAuthTest
-import qualified Hx.OAuth2.Server.DeviceTest as DeviceTest
-import qualified Hx.OAuth2.Server.DirectTest as DirectTest
-import qualified Hx.OAuth2.Server.DpopTest as DpopTest
-import qualified Hx.OAuth2.Server.InspectTest as InspectTest
-import qualified Hx.OAuth2.Server.LimitTest as LimitTest
-import qualified Hx.OAuth2.Server.RegisterTest as RegisterTest
-import qualified Hx.OAuth2.Server.RenewTest as RenewTest
-import qualified Hx.OAuth2.Server.ThreatTest as ThreatTest
-import qualified Hx.OAuth2.Server.TokenTest as TokenTest
-import qualified Hx.OAuth2.Server.TradeTest as TradeTest
+import Hx.OAuth2.Server.AssertionTest qualified as AssertionTest
+import Hx.OAuth2.Server.AuditTest qualified as AuditTest
+import Hx.OAuth2.Server.AuthorizeTest qualified as AuthorizeTest
+import Hx.OAuth2.Server.ClientAuthTest qualified as ClientAuthTest
+import Hx.OAuth2.Server.DeviceTest qualified as DeviceTest
+import Hx.OAuth2.Server.DirectTest qualified as DirectTest
+import Hx.OAuth2.Server.DpopTest qualified as DpopTest
+import Hx.OAuth2.Server.InspectTest qualified as InspectTest
+import Hx.OAuth2.Server.LimitTest qualified as LimitTest
+import Hx.OAuth2.Server.RegisterTest qualified as RegisterTest
+import Hx.OAuth2.Server.RenewTest qualified as RenewTest
+import Hx.OAuth2.Server.ThreatTest qualified as ThreatTest
+import Hx.OAuth2.Server.TokenTest qualified as TokenTest
+import Hx.OAuth2.Server.TradeTest qualified as TradeTest
 import Test.Tasty (defaultMain, testGroup)
 
 main :: IO ()

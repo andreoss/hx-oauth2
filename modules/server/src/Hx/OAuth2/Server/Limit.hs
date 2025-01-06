@@ -1,21 +1,21 @@
-module Hx.OAuth2.Server.Limit
-  ( Allowance (..)
-  , Limiter (..)
-  , unlimited
-  , newFixedWindow
-  ) where
+module Hx.OAuth2.Server.Limit (
+  Allowance (..),
+  Limiter (..),
+  unlimited,
+  newFixedWindow,
+) where
 
-import Control.Concurrent.STM
-  ( STM
-  , TVar
-  , atomically
-  , modifyTVar'
-  , newTVarIO
-  , readTVar
-  )
+import Control.Concurrent.STM (
+  STM,
+  TVar,
+  atomically,
+  modifyTVar',
+  newTVarIO,
+  readTVar,
+ )
 import Control.Monad.IO.Class (MonadIO (..))
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Hx.OAuth2.Core.Time (Instant (..), Seconds (..))
 

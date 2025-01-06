@@ -1,19 +1,21 @@
 module Hx.OAuth2.Client.ResourceTest (tests) where
 
+import Control.Monad (void)
 import Data.Aeson (Value (..), decodeStrict)
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Either (fromRight)
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Client.Proof (proofFor)
 import Hx.OAuth2.Client.Resource
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (Jti (..))
 import Hx.OAuth2.Jose.Base64 (decodeBase64Url)
 import Hx.OAuth2.Jose.Keys (SigningKey, publishedKey)
 import Hx.OAuth2.Jose.Sign (generateSigningKey, verifyWithKey)
 import Jose.Jwa (JwsAlg (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
 import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
@@ -42,38 +44,48 @@ headers :: Text -> [(Text, Text)]
 headers value = [("Authorization", value)]
 
 takesTheCredential :: TestTree
-takesTheCredential = testCase "a bearer credential is taken" $
-  bearerOf (headers "Bearer abc") @?= Just "abc"
+takesTheCredential =
+  testCase "a bearer credential is taken" $
+    bearerOf (headers "Bearer abc") @?= Just "abc"
 
 takesItWhateverTheCase :: TestTree
-takesItWhateverTheCase = testCase "the scheme is read whatever its case" $
-  bearerOf [("authorization", "bearer abc")] @?= Just "abc"
+takesItWhateverTheCase =
+  testCase "the scheme is read whatever its case" $
+    bearerOf [("authorization", "bearer abc")] @?= Just "abc"
 
 takesNothingElse :: TestTree
-takesNothingElse = testCase "another scheme is not taken" $
-  bearerOf (headers "Basic abc") @?= Nothing
+takesNothingElse =
+  testCase "another scheme is not taken" $
+    bearerOf (headers "Basic abc") @?= Nothing
 
 takesNothingWhenAbsent :: TestTree
-takesNothingWhenAbsent = testCase "nothing is taken when nothing is sent" $
-  bearerOf [] @?= Nothing
+takesNothingWhenAbsent =
+  testCase "nothing is taken when nothing is sent" $
+    bearerOf [] @?= Nothing
 
 namesTheRealm :: TestTree
-namesTheRealm = testCase "the challenge names a realm" $
-  assertBool "no realm" $
-    T.isInfixOf "Bearer realm=" (renderChallenge (Challenge Nothing "x" Scope.empty))
+namesTheRealm =
+  testCase "the challenge names a realm" $
+    assertBool "no realm" $
+      T.isInfixOf
+        "Bearer realm="
+        (renderChallenge (Challenge Nothing "x" Scope.empty))
 
 namesTheFault :: TestTree
-namesTheFault = testCase "the challenge names the fault" $
-  assertBool "no fault" $
-    T.isInfixOf "error=\"invalid_token\"" rendered
-      && T.isInfixOf "error_description=\"it is not active\"" rendered
+namesTheFault =
+  testCase "the challenge names the fault" $
+    assertBool "no fault" $
+      T.isInfixOf "error=\"invalid_token\"" rendered
+        && T.isInfixOf "error_description=\"it is not active\"" rendered
  where
   rendered =
-    renderChallenge (Challenge (Just "invalid_token") "it is not active" Scope.empty)
+    renderChallenge
+      (Challenge (Just "invalid_token") "it is not active" Scope.empty)
 
 namesTheScopeWanted :: TestTree
-namesTheScopeWanted = testCase "the challenge names what was wanted" $
-  assertBool "no scope" (T.isInfixOf "scope=\"read write\"" rendered)
+namesTheScopeWanted =
+  testCase "the challenge names what was wanted" $
+    assertBool "no scope" (T.isInfixOf "scope=\"read write\"" rendered)
  where
   rendered =
     renderChallenge
@@ -84,9 +96,10 @@ namesTheScopeWanted = testCase "the challenge names what was wanted" $
       )
 
 saysLittleWhenNoneWasOffered :: TestTree
-saysLittleWhenNoneWasOffered = testCase "no fault is named when none is known" $
-  renderChallenge (Challenge Nothing "a credential is needed" Scope.empty)
-    @?= "Bearer realm=\"resource\""
+saysLittleWhenNoneWasOffered =
+  testCase "no fault is named when none is known" $
+    renderChallenge (Challenge Nothing "a credential is needed" Scope.empty)
+      @?= "Bearer realm=\"resource\""
 
 proofTests :: TestTree
 proofTests =
@@ -103,10 +116,16 @@ made :: IO SigningKey -> Maybe Text -> IO Text
 made held nonce = do
   key <- held
   pure $
-    either
-      (const "")
-      id
-      (proofFor key "POST" "https://issuer.example/token" nonce (Jti "one") (Instant 1000))
+    fromRight
+      ""
+      ( proofFor
+          key
+          "POST"
+          "https://issuer.example/token"
+          nonce
+          (Jti "one")
+          (Instant 1000)
+      )
 
 claimsOfProof :: Text -> Maybe Value
 claimsOfProof compact = case T.splitOn "." compact of
@@ -129,7 +148,7 @@ memberOf _ _ = Nothing
 namesTheKeyItWasMadeWith :: IO SigningKey -> TestTree
 namesTheKeyItWasMadeWith held = testCase "the header carries the key" $ do
   compact <- made held Nothing
-  fmap (fmap (const ()) . memberOf "jwk") (headerOfProof compact)
+  fmap (void . memberOf "jwk") (headerOfProof compact)
     @?= Just (Just ())
 
 namesTheCall :: IO SigningKey -> TestTree
@@ -151,7 +170,9 @@ verifiesUnderItsOwnKey :: IO SigningKey -> TestTree
 verifiesUnderItsOwnKey held = testCase "the proof verifies under its own key" $ do
   key <- held
   compact <- made held Nothing
-  fmap (fmap (const ()) . memberOf "jti") (asRight (verifyWithKey (publishedKey key) (Just "dpop+jwt") compact))
+  fmap
+    (void . memberOf "jti")
+    (asRight (verifyWithKey (publishedKey key) (Just "dpop+jwt") compact))
     @?= Just (Just ())
  where
   asRight = either (const Nothing) Just

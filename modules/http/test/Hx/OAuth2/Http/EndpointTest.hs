@@ -1,78 +1,81 @@
 module Hx.OAuth2.Http.EndpointTest (tests) where
 
+import Control.Monad (void)
 import Data.Aeson (Value (..), decode, decodeStrict, encode, object, (.=))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Lazy qualified as BL
+import Data.CaseInsensitive (CI)
+import Data.CaseInsensitive qualified as CI
 import Data.Foldable (toList)
-import Data.Time.Clock.POSIX (getPOSIXTime)
-import Hx.OAuth2.Jose.Base64 (decodeBase64Url, encodeBase64)
-import qualified Data.ByteString.Char8 as BC
-import qualified Data.CaseInsensitive as CI
-import qualified Data.ByteString.Lazy as BL
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import Hx.OAuth2.Core.Client
-  ( AuthMethod (..)
-  , Client (..)
-  , GrantType (..)
-  )
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Time.Clock.POSIX (getPOSIXTime)
+import Hx.OAuth2.Core.Client (
+  AuthMethod (..),
+  Client (..),
+  GrantType (..),
+ )
 import Hx.OAuth2.Core.Redirect (parseRedirect)
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , Issuer (..)
-  , UserCode (..)
-  )
-import Hx.OAuth2.Http.Wire
-  ( DeviceResponse (..)
-  , ErrorResponse (..)
-  , HealthResponse (..)
-  , PushedResponse (..)
-  , RegistrationResponse (..)
-  , IntrospectionResponse (..)
-  , Metadata (..)
-  , ResourceMetadata (..)
-  , TokenResponse (..)
-  )
-import Hx.OAuth2.Jose.Digest (hashSecret)
-import Hx.OAuth2.Server.Consent (permissive)
-import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Seconds (..), defaultLifetimes)
-import Hx.OAuth2.Server.Dpop (newReplayCache)
-import Hx.OAuth2.Server.Audit (silent)
-import Hx.OAuth2.Server.Health (healthy)
-import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
-import Hx.OAuth2.Server.Mint (signed)
-import Jose.Jwa (JwsAlg (..))
-import Hx.OAuth2.Server.Token (Vault (..))
-import Hx.OAuth2.Server.Runtime (App, application, runApp)
-import Servant (runHandler)
-import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newDeviceStore
-  , newRefreshStore
-  , newRequestStore
-  , newTokenStore
-  )
-import Network.HTTP.Client
-  ( Manager
-  , Request (..)
-  , Response (..)
-  , defaultManagerSettings
-  , RequestBody (..)
-  , httpLbs
-  , newManager
-  , parseRequest
-  , urlEncodedBody
-  )
-import Network.HTTP.Types (statusCode)
-import Network.Wai.Handler.Warp (Port, testWithApplication)
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  Issuer (..),
+  UserCode (..),
+ )
+import Hx.OAuth2.Http.Wire (
+  DeviceResponse (..),
+  ErrorResponse (..),
+  HealthResponse (..),
+  IntrospectionResponse (..),
+  Metadata (..),
+  PushedResponse (..),
+  RegistrationResponse (..),
+  ResourceMetadata (..),
+  TokenResponse (..),
+ )
+import Hx.OAuth2.Jose.Base64 (decodeBase64Url, encodeBase64)
+import Hx.OAuth2.Jose.Digest (hashSecret)
 import Hx.OAuth2.Jose.Keys (SigningKey, keySetOf, publishedKey)
 import Hx.OAuth2.Jose.Sign (generateSigningKey, signCompactWith)
+import Hx.OAuth2.Server.Audit (silent)
+import Hx.OAuth2.Server.Consent (permissive)
+import Hx.OAuth2.Server.Dpop (newReplayCache)
+import Hx.OAuth2.Server.Health (healthy)
+import Hx.OAuth2.Server.Http (Environment (..))
+import Hx.OAuth2.Server.Limit (newFixedWindow, unlimited)
+import Hx.OAuth2.Server.Mint (signed)
+import Hx.OAuth2.Server.Runtime (App, application, runApp)
+import Hx.OAuth2.Server.Token (Vault (..))
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newDeviceStore,
+  newRefreshStore,
+  newRequestStore,
+  newTokenStore,
+ )
+import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
+import Jose.Jwa (JwsAlg (..))
+import Network.HTTP.Client (
+  Manager,
+  Request (..),
+  RequestBody (..),
+  Response (..),
+  defaultManagerSettings,
+  httpLbs,
+  newManager,
+  parseRequest,
+  urlEncodedBody,
+ )
+import Network.HTTP.Types (statusCode)
+import Network.Wai.Handler.Warp (Port, testWithApplication)
+import Servant (runHandler)
 import Test.Tasty (TestTree, testGroup, withResource)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -249,63 +252,63 @@ tests =
   withResource (generateSigningKey 256 "test" RS256) (const (pure ())) $ \key ->
     testGroup
       "endpoints"
-    [ testGroup
-        "authorize"
-        [ redirectsWithACode key
-        , carriesTheState key
-        , refusesAnUnknownParameter key
-        , refusesThePlainMethod key
-        , refusesAnotherEndpoint key
-        ]
-    , testGroup
-        "token"
-        [ issuesABearerToken key
-        , keepsCredentialsOutOfCaches key
-        , refusesAReplay key
-        , refusesAWrongVerifier key
-        , refusesAWrongSecret key
-        ]
-    , testGroup "renewal" [renewsTheGrant key, refusesASpentRenewal key]
-    , testGroup
-        "direct"
-        [grantsToTheClientItself key, refusesAWiderDirectScope key]
-    , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
-    , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
-    , testGroup "health" [answersAboutItsHealth key]
-    , testGroup "resource" [describesTheResource key]
-    , testGroup "limit" [refusesTheOverEager key]
-    , testGroup
-        "profile"
-        [ signsTheAccessToken key
-        , boundsTheAudience key
-        , publishesTheKeySet key
-        , namesTheSigningKey key
-        , servesWhatItAdvertises key
-        ]
-    , testGroup
-        "pushed"
-        [ pushesARequest key
-        , sendsTheUserWithAPushedRequest key
-        , refusesASpentPushedRequest key
-        , refusesExtraWithAPushedRequest key
-        ]
-    , testGroup
-        "registration"
-        [ registersAClient key
-        , refusesABadEndpointOnRegistration key
-        , readsAndWithdrawsItsRegistration key
-        , refusesAnotherRegistrationToken key
-        ]
-    , testGroup
-        "possession"
-        [bindsTheTokenToAProof key, refusesAReplayedProof key]
-    , testGroup
-        "device"
-        [ beginsADeviceGrant key
-        , withholdsWhileUndecided key
-        , issuesOnceApproved key
-        ]
-    ]
+      [ testGroup
+          "authorize"
+          [ redirectsWithACode key
+          , carriesTheState key
+          , refusesAnUnknownParameter key
+          , refusesThePlainMethod key
+          , refusesAnotherEndpoint key
+          ]
+      , testGroup
+          "token"
+          [ issuesABearerToken key
+          , keepsCredentialsOutOfCaches key
+          , refusesAReplay key
+          , refusesAWrongVerifier key
+          , refusesAWrongSecret key
+          ]
+      , testGroup "renewal" [renewsTheGrant key, refusesASpentRenewal key]
+      , testGroup
+          "direct"
+          [grantsToTheClientItself key, refusesAWiderDirectScope key]
+      , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
+      , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
+      , testGroup "health" [answersAboutItsHealth key]
+      , testGroup "resource" [describesTheResource key]
+      , testGroup "limit" [refusesTheOverEager key]
+      , testGroup
+          "profile"
+          [ signsTheAccessToken key
+          , boundsTheAudience key
+          , publishesTheKeySet key
+          , namesTheSigningKey key
+          , servesWhatItAdvertises key
+          ]
+      , testGroup
+          "pushed"
+          [ pushesARequest key
+          , sendsTheUserWithAPushedRequest key
+          , refusesASpentPushedRequest key
+          , refusesExtraWithAPushedRequest key
+          ]
+      , testGroup
+          "registration"
+          [ registersAClient key
+          , refusesABadEndpointOnRegistration key
+          , readsAndWithdrawsItsRegistration key
+          , refusesAnotherRegistrationToken key
+          ]
+      , testGroup
+          "possession"
+          [bindsTheTokenToAProof key, refusesAReplayedProof key]
+      , testGroup
+          "device"
+          [ beginsADeviceGrant key
+          , withholdsWhileUndecided key
+          , issuesOnceApproved key
+          ]
+      ]
 
 redirectsWithACode :: IO SigningKey -> TestTree
 redirectsWithACode key = testCase "consent redirects with a code" $
@@ -394,7 +397,7 @@ held manager port code = do
     Just issued ->
       pure
         ( responseAccessToken issued
-        , maybe "" id (responseRefreshToken issued)
+        , fromMaybe "" (responseRefreshToken issued)
         )
 
 renewsTheGrant :: IO SigningKey -> TestTree
@@ -410,7 +413,7 @@ renewsTheGrant key = testCase "a renewal answers with a new token" $
     let issued = decode (answerBody answer)
     ( answerStatus answer
       , fmap ((/= access) . responseAccessToken) issued
-      , fmap ((/= renewal) . maybe "" id . responseRefreshToken) issued
+      , fmap ((/= renewal) . fromMaybe "" . responseRefreshToken) issued
       )
       @?= (200, Just True, Just True)
 
@@ -484,7 +487,7 @@ describesOnlyWhatItServes key = testCase "what is described is what is served" $
     , metadataIntrospectionEndpoint d
     , metadataRevocationEndpoint d
     ]
-  suffixOf issuer' = maybe "" id . T.stripPrefix issuer'
+  suffixOf issuer' = fromMaybe "" . T.stripPrefix issuer'
 
 grantsToTheClientItself :: IO SigningKey -> TestTree
 grantsToTheClientItself key = testCase "a client may ask on its own behalf" $
@@ -540,7 +543,8 @@ beginsADeviceGrant key = testCase "a device is given something to show" $
 withholdsWhileUndecided :: IO SigningKey -> TestTree
 withholdsWhileUndecided key = testCase "an undecided grant is withheld" $
   withServer key $ \manager port -> do
-    begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
+    begun <-
+      plainPost manager "/device_authorization" port [("client_id", "device")]
     case decode (answerBody begun) of
       Nothing -> assertFailure "the device answer did not decode"
       Just device -> do
@@ -551,7 +555,8 @@ withholdsWhileUndecided key = testCase "an undecided grant is withheld" $
 issuesOnceApproved :: IO SigningKey -> TestTree
 issuesOnceApproved key = testCase "an approved grant becomes a token" $
   withServed key $ \built manager port -> do
-    begun <- plainPost manager "/device_authorization" port [("client_id", "device")]
+    begun <-
+      plainPost manager "/device_authorization" port [("client_id", "device")]
     case decode (answerBody begun) of
       Nothing -> assertFailure "the device answer did not decode"
       Just device -> do
@@ -620,10 +625,10 @@ signsTheAccessToken key = testCase "the access token is a signed token" $
       Nothing -> assertFailure "the token is not a compact signature"
       Just (header, claims) ->
         ( member "typ" header
-          , member "alg" header
-          , member "iss" claims
-          , member "client_id" claims
-          )
+        , member "alg" header
+        , member "iss" claims
+        , member "client_id" claims
+        )
           @?= ( Just (String "at+jwt")
               , Just (String "RS256")
               , Just (String "http://127.0.0.1")
@@ -658,7 +663,8 @@ namesTheSigningKey key = testCase "the set holds the key that signed" $
     answer <- get' manager port "/jwks"
     let published = decode (answerBody answer) >>= firstKey
         signedBy = fmap (member "kid" . fst) (partsOf access)
-    (signedBy, fmap (member "kid") published) @?= (Just (Just (String "test")), Just (Just (String "test")))
+    (signedBy, fmap (member "kid") published)
+      @?= (Just (Just (String "test")), Just (Just (String "test")))
  where
   firstKey document = case member "keys" document of
     Just (Array entries) -> case toList entries of
@@ -714,7 +720,7 @@ bindsTheTokenToAProof key = testCase "a proof binds the token to its key" $
         bound = issued >>= partsOf . responseAccessToken >>= member "cnf" . snd
     ( answerStatus answer
       , fmap responseTokenType issued
-      , fmap (const ()) bound
+      , void bound
       )
       @?= (200, Just "DPoP", Just ())
 
@@ -805,7 +811,7 @@ readsAndWithdrawsItsRegistration key =
         Just enrolled -> do
           let identifier = T.unpack (registeredClientId enrolled)
               bearer =
-                [("Authorization", "Bearer " <> maybe "" id (registeredAccess enrolled))]
+                [("Authorization", "Bearer " <> fromMaybe "" (registeredAccess enrolled))]
           readBack <- getWith manager port ("/register/" <> identifier) bearer
           gone <- deleteWith manager port ("/register/" <> identifier) bearer
           after <- getWith manager port ("/register/" <> identifier) bearer
@@ -866,7 +872,9 @@ pushesARequest key = testCase "a pushed request is answered with a uri" $
     answer <- post manager "/par" port "s3cret" authorizationFields
     let accepted = decode (answerBody answer)
     ( answerStatus answer
-      , fmap (T.isPrefixOf "urn:ietf:params:oauth:request_uri:" . pushedResponseUri) accepted
+      , fmap
+          (T.isPrefixOf "urn:ietf:params:oauth:request_uri:" . pushedResponseUri)
+          accepted
       )
       @?= (201, Just True)
 

@@ -1,9 +1,16 @@
-- arguments: [-XGHC2021]
+- arguments:
+    - -XGHC2021
+    - -XDataKinds
+    - -XDerivingStrategies
+    - -XLambdaCase
+    - -XOverloadedStrings
+    - -XStrictData
 
 - error: {name: Avoid restricted function}
 
 - functions:
     - {name: head, within: []}
+    - {name: Data.List.NonEmpty.head, within: [Hx.OAuth2.Core.Request]}
     - {name: tail, within: []}
     - {name: init, within: []}
     - {name: last, within: []}
@@ -14,3 +21,7 @@
     - {name: unsafePerformIO, within: []}
 
 - warn: {name: Use explicit module export list}
+
+- ignore: {name: "Use <$>", within: [Hx.OAuth2.Core.ValidationTest]}
+- ignore: {name: "Use infix", within: [Hx.OAuth2.Core.ScopeTest]}
+- ignore: {name: "Redundant section", within: [Hx.OAuth2.Client.Resource]}

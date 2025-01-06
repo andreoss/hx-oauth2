@@ -39,13 +39,15 @@ silentKeepsNothing = testCase "the silent sink keeps nothing" $ do
   () @?= ()
 
 readyWhenNothingFails :: TestTree
-readyWhenNothingFails = testCase "everything ready is ready" $
-  report [Dependency "store" Ready] @?= True
+readyWhenNothingFails =
+  testCase "everything ready is ready" $
+    report [Dependency "store" Ready] @?= True
 
 notReadyWhenSomethingFails :: TestTree
-notReadyWhenSomethingFails = testCase "one failing is not ready" $
-  report [Dependency "store" Ready, Dependency "keys" (Failing "gone")]
-    @?= False
+notReadyWhenSomethingFails =
+  testCase "one failing is not ready" $
+    report [Dependency "store" Ready, Dependency "keys" (Failing "gone")]
+      @?= False
 
 healthyLeansOnNothing :: TestTree
 healthyLeansOnNothing = testCase "a server that leans on nothing is ready" $ do

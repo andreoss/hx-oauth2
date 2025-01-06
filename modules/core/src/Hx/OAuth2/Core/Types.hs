@@ -1,27 +1,27 @@
-module Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , Subject (..)
-  , Issuer (..)
-  , Audience (..)
-  , Scope (..)
-  , ResourceIndicator (..)
-  , RedirectUri (..)
-  , StateValue (..)
-  , Nonce (..)
-  , Jti (..)
-  , KeyId (..)
-  , UserCode (..)
-  , Fingerprint (..)
-  , FamilyId (..)
-  , Sensitive (..)
-  , ClientSecret (..)
-  , AuthorizationCode (..)
-  , AccessToken (..)
-  , RefreshToken (..)
-  , DeviceCode (..)
-  , CodeVerifier (..)
-  , CodeChallenge (..)
-  ) where
+module Hx.OAuth2.Core.Types (
+  ClientId (..),
+  Subject (..),
+  Issuer (..),
+  Audience (..),
+  Scope (..),
+  ResourceIndicator (..),
+  RedirectUri (..),
+  StateValue (..),
+  Nonce (..),
+  Jti (..),
+  KeyId (..),
+  UserCode (..),
+  Fingerprint (..),
+  FamilyId (..),
+  Sensitive (..),
+  ClientSecret (..),
+  AuthorizationCode (..),
+  AccessToken (..),
+  RefreshToken (..),
+  DeviceCode (..),
+  CodeVerifier (..),
+  CodeChallenge (..),
+) where
 
 import Data.ByteString (ByteString)
 import Data.String (IsString)

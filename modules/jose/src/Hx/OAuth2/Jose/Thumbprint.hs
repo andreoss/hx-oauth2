@@ -1,14 +1,14 @@
-module Hx.OAuth2.Jose.Thumbprint
-  ( thumbprintOf
-  , thumbprintOfValue
-  ) where
+module Hx.OAuth2.Jose.Thumbprint (
+  thumbprintOf,
+  thumbprintOfValue,
+) where
 
 import Data.Aeson (Value (..), toJSON)
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List (sort)
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Jose.Base64 (encodeBase64Url)
 import Hx.OAuth2.Jose.Digest (sha256Text)
 import Jose.Jwk (Jwk)

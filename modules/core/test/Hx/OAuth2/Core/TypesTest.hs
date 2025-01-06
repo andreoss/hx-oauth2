@@ -1,7 +1,7 @@
 module Hx.OAuth2.Core.TypesTest (tests) where
 
 import Data.List (isInfixOf)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Types
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -35,13 +35,16 @@ showHidesMaterial = testProperty "show never carries the material" $ \s ->
    in not (T.unpack t `isInfixOf` rendered)
 
 showNamesType :: TestTree
-showNamesType = testCase "show names the type and redacts" $
-  show (AccessToken "opaque") @?= "AccessToken <redacted>"
+showNamesType =
+  testCase "show names the type and redacts" $
+    show (AccessToken "opaque") @?= "AccessToken <redacted>"
 
 showKeepsMaterial :: TestTree
-showKeepsMaterial = testCase "plain identifiers show their value" $
-  show (ClientId "web") @?= "ClientId \"web\""
+showKeepsMaterial =
+  testCase "plain identifiers show their value" $
+    show (ClientId "web") @?= "ClientId \"web\""
 
 orderingIsTextual :: TestTree
-orderingIsTextual = testCase "ordering follows the underlying text" $
-  compare (Scope "a") (Scope "b") @?= LT
+orderingIsTextual =
+  testCase "ordering follows the underlying text" $
+    compare (Scope "a") (Scope "b") @?= LT

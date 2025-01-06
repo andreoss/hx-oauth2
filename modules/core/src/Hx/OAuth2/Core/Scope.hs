@@ -1,25 +1,25 @@
-module Hx.OAuth2.Core.Scope
-  ( Scopes
-  , ScopeError (..)
-  , empty
-  , singleton
-  , fromList
-  , toList
-  , isEmpty
-  , member
-  , isSubsetOf
-  , union
-  , intersection
-  , difference
-  , scopeFromText
-  , parseScopes
-  , renderScopes
-  ) where
+module Hx.OAuth2.Core.Scope (
+  Scopes,
+  ScopeError (..),
+  empty,
+  singleton,
+  fromList,
+  toList,
+  isEmpty,
+  member,
+  isSubsetOf,
+  union,
+  intersection,
+  difference,
+  scopeFromText,
+  parseScopes,
+  renderScopes,
+) where
 
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Types (Scope (..))
 
 newtype Scopes = Scopes (Set Scope)
@@ -69,8 +69,11 @@ scopeFromText t
     c == '\x21' || (c >= '\x23' && c <= '\x5B') || (c >= '\x5D' && c <= '\x7E')
 
 parseScopes :: Text -> Either ScopeError Scopes
-parseScopes = fmap fromList . traverse scopeFromText . T.split (== ' ')
-  . T.dropAround (== ' ')
+parseScopes =
+  fmap fromList
+    . traverse scopeFromText
+    . T.split (== ' ')
+    . T.dropAround (== ' ')
 
 renderScopes :: Scopes -> Text
 renderScopes = T.unwords . map unScope . toList

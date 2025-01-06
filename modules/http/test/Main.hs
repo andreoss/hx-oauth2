@@ -1,6 +1,6 @@
 module Main (main) where
 
-import qualified Hx.OAuth2.Http.EndpointTest as EndpointTest
+import Hx.OAuth2.Http.EndpointTest qualified as EndpointTest
 import Test.Tasty (defaultMain)
 
 main :: IO ()

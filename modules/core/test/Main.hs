@@ -1,12 +1,12 @@
 module Main (main) where
 
-import qualified Hx.OAuth2.Core.ErrorTest as ErrorTest
-import qualified Hx.OAuth2.Core.RedirectTest as RedirectTest
-import qualified Hx.OAuth2.Core.RequestTest as RequestTest
-import qualified Hx.OAuth2.Core.ScopeTest as ScopeTest
-import qualified Hx.OAuth2.Core.TimeTest as TimeTest
-import qualified Hx.OAuth2.Core.TypesTest as TypesTest
-import qualified Hx.OAuth2.Core.ValidationTest as ValidationTest
+import Hx.OAuth2.Core.ErrorTest qualified as ErrorTest
+import Hx.OAuth2.Core.RedirectTest qualified as RedirectTest
+import Hx.OAuth2.Core.RequestTest qualified as RequestTest
+import Hx.OAuth2.Core.ScopeTest qualified as ScopeTest
+import Hx.OAuth2.Core.TimeTest qualified as TimeTest
+import Hx.OAuth2.Core.TypesTest qualified as TypesTest
+import Hx.OAuth2.Core.ValidationTest qualified as ValidationTest
 import Test.Tasty (defaultMain, testGroup)
 
 main :: IO ()

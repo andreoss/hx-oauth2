@@ -1,18 +1,18 @@
 module Hx.OAuth2.Core.ScopeTest (tests) where
 
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Scope
 import Hx.OAuth2.Core.Types (Scope (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Test.Tasty.QuickCheck
-  ( Arbitrary (..)
-  , elements
-  , listOf
-  , testProperty
-  , (===)
-  , (==>)
-  )
+import Test.Tasty.QuickCheck (
+  Arbitrary (..),
+  elements,
+  listOf,
+  testProperty,
+  (===),
+  (==>),
+ )
 
 newtype Token = Token Scope
   deriving stock (Eq, Ord, Show)
@@ -89,24 +89,29 @@ roundTrips = testProperty "render then parse is the identity" $ \a ->
    in not (isEmpty s) ==> parseScopes (renderScopes s) === Right s
 
 rejectsSpaceRun :: TestTree
-rejectsSpaceRun = testCase "a run of spaces is not a delimiter" $
-  assertBool "accepted" (isLeft (parseScopes "read  write"))
+rejectsSpaceRun =
+  testCase "a run of spaces is not a delimiter" $
+    assertBool "accepted" (isLeft (parseScopes "read  write"))
 
 rejectsEmpty :: TestTree
-rejectsEmpty = testCase "an empty scope string is refused" $
-  assertBool "accepted" (isLeft (parseScopes ""))
+rejectsEmpty =
+  testCase "an empty scope string is refused" $
+    assertBool "accepted" (isLeft (parseScopes ""))
 
 rejectsQuote :: TestTree
-rejectsQuote = testCase "a quote is not a scope character" $
-  assertBool "accepted" (isLeft (scopeFromText "re\"ad"))
+rejectsQuote =
+  testCase "a quote is not a scope character" $
+    assertBool "accepted" (isLeft (scopeFromText "re\"ad"))
 
 rendersAscending :: TestTree
-rendersAscending = testCase "rendering is ordered" $
-  renderScopes (fromList ["write", "read"]) @?= "read write"
+rendersAscending =
+  testCase "rendering is ordered" $
+    renderScopes (fromList ["write", "read"]) @?= "read write"
 
 collapsesDuplicates :: TestTree
-collapsesDuplicates = testCase "a repeated value is one value" $
-  parseScopes "read read" @?= Right (singleton "read")
+collapsesDuplicates =
+  testCase "a repeated value is one value" $
+    parseScopes "read read" @?= Right (singleton "read")
 
 isLeft :: Either a b -> Bool
 isLeft = either (const True) (const False)

@@ -1,37 +1,38 @@
 module Hx.OAuth2.Server.TradeTest (tests) where
 
+import Control.Monad (void)
 import Control.Monad.IO.Class (liftIO)
 import Hx.OAuth2.Core.Client (Client (..), GrantType (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
-import Hx.OAuth2.Core.Request
-  ( AuthorizationCodeRequest (..)
-  , ExchangeRequest (..)
-  )
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Request (
+  AuthorizationCodeRequest (..),
+  ExchangeRequest (..),
+ )
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
-import Hx.OAuth2.Core.Types
-  ( AccessToken (..)
-  , ClientId (..)
-  , Sensitive (..)
-  )
+import Hx.OAuth2.Core.Types (
+  AccessToken (..),
+  ClientId (..),
+  Sensitive (..),
+ )
 import Hx.OAuth2.Server.Authorize (Granted (..), authorize)
 import Hx.OAuth2.Server.Fake (Fake, runFake)
-import Hx.OAuth2.Server.Fixture
-  ( agreeable
-  , authorizationRequest
-  , vaultOf
-  , confidential
-  , exchangeRequest
-  )
+import Hx.OAuth2.Server.Fixture (
+  agreeable,
+  authorizationRequest,
+  confidential,
+  exchangeRequest,
+  vaultOf,
+ )
 import Hx.OAuth2.Server.Issue (fingerprintOf)
 import Hx.OAuth2.Server.Token
 import Hx.OAuth2.Server.Trade (trade)
-import Hx.OAuth2.Store.Memory
-  ( newClientStore
-  , newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newClientStore,
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Hx.OAuth2.Store.Ports (StoredToken (..), TokenStore (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -91,12 +92,14 @@ tests =
 
 tradesForAToken :: TestTree
 tradesForAToken = testCase "a held token is traded" $ do
-  r <- holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
-  fmap (const ()) r @?= Right ()
+  r <-
+    holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
+  void r @?= Right ()
 
 namesTheIssuedKind :: TestTree
 namesTheIssuedKind = testCase "the kind issued is named" $ do
-  r <- holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
+  r <-
+    holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
   fmap issuedKind r
     @?= Right (Just "urn:ietf:params:oauth:token-type:access_token")
 
@@ -107,8 +110,8 @@ keepsTheSubject = testCase "the end user is carried over" $ do
     case traded of
       Left _ -> pure Nothing
       Right got ->
-        fmap (fmap tokenSubject) $
-          findToken
+        fmap tokenSubject
+          <$> findToken
             (vaultTokens vault)
             (fingerprintOf (reveal (issuedAccessToken got)))
             (Instant 1000)
@@ -168,8 +171,8 @@ recordsTheActor = testCase "the acting party is recorded" $ do
     case traded of
       Left _ -> pure Nothing
       Right got ->
-        fmap (fmap tokenActor) $
-          findToken
+        fmap tokenActor
+          <$> findToken
             (vaultTokens vault)
             (fingerprintOf (reveal (issuedAccessToken got)))
             (Instant 1000)
@@ -177,8 +180,9 @@ recordsTheActor = testCase "the acting party is recorded" $ do
 
 issuesNothingToRenewWith :: TestTree
 issuesNothingToRenewWith = testCase "a traded token has no renewal" $ do
-  r <- holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
-  fmap (fmap (const ()) . issuedRefreshToken) r @?= Right Nothing
+  r <-
+    holding (\issued vault -> trade vault defaultLifetimes broker (trading issued))
+  fmap (void . issuedRefreshToken) r @?= Right Nothing
 
 asError :: Either OAuthError a -> Maybe OAuthError
 asError = either Just (const Nothing)

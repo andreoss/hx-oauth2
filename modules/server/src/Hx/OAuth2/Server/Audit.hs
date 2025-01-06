@@ -1,16 +1,16 @@
-module Hx.OAuth2.Server.Audit
-  ( Event (..)
-  , Audit (..)
-  , silent
-  , collected
-  ) where
+module Hx.OAuth2.Server.Audit (
+  Event (..),
+  Audit (..),
+  silent,
+  collected,
+) where
 
-import Control.Concurrent.STM
-  ( atomically
-  , modifyTVar'
-  , newTVarIO
-  , readTVarIO
-  )
+import Control.Concurrent.STM (
+  atomically,
+  modifyTVar',
+  newTVarIO,
+  readTVarIO,
+ )
 import Control.Monad.IO.Class (MonadIO (..))
 import Data.Text (Text)
 import Hx.OAuth2.Core.Types (ClientId, Subject)

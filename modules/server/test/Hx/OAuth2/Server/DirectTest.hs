@@ -1,23 +1,24 @@
 module Hx.OAuth2.Server.DirectTest (tests) where
 
+import Control.Monad (void)
 import Hx.OAuth2.Core.Client (Client (..), lifetimesFor)
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Request (DirectRequest (..))
-import qualified Hx.OAuth2.Core.Scope as Scope
-import Hx.OAuth2.Core.Time
-  ( Instant (..)
-  , Lifetimes (..)
-  , Seconds (..)
-  , defaultLifetimes
-  )
+import Hx.OAuth2.Core.Scope qualified as Scope
+import Hx.OAuth2.Core.Time (
+  Instant (..),
+  Lifetimes (..),
+  Seconds (..),
+  defaultLifetimes,
+ )
 import Hx.OAuth2.Server.Fake (runFake)
 import Hx.OAuth2.Server.Fixture (confidential, publicClient, vaultOf)
 import Hx.OAuth2.Server.Token
-import Hx.OAuth2.Store.Memory
-  ( newCodeStore
-  , newRefreshStore
-  , newTokenStore
-  )
+import Hx.OAuth2.Store.Memory (
+  newCodeStore,
+  newRefreshStore,
+  newTokenStore,
+ )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -32,7 +33,7 @@ asking client request = do
       (lifetimesFor defaultLifetimes client)
       client
       request
-      :: IO (Either OAuthError Issued)
+    :: IO (Either OAuthError Issued)
 
 plain :: DirectRequest
 plain = DirectRequest Nothing []
@@ -55,7 +56,7 @@ tests =
 issuesAToken :: TestTree
 issuesAToken = testCase "a confidential client is granted" $ do
   r <- asking confidential plain
-  fmap (const ()) r @?= Right ()
+  void r @?= Right ()
 
 takesTheRegisteredScope :: TestTree
 takesTheRegisteredScope = testCase "an absent scope takes the registration" $ do
@@ -80,7 +81,7 @@ refusesAPublicClient = testCase "a public client may not ask" $ do
 issuesNothingToRenewWith :: TestTree
 issuesNothingToRenewWith = testCase "no renewal credential is issued" $ do
   r <- asking confidential plain
-  fmap (fmap (const ()) . issuedRefreshToken) r @?= Right Nothing
+  fmap (void . issuedRefreshToken) r @?= Right Nothing
 
 carriesNoEndUser :: TestTree
 carriesNoEndUser = testCase "the grant names no end user" $ do

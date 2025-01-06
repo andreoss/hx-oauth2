@@ -1,61 +1,59 @@
-
-
-module Hx.OAuth2.Store.Relational
-  ( Schema (..)
-  , openSchema
-  , closeSchema
-  , migrate
-  , schemaVersion
-  , sweep
-  , relationalClientStore
-  , relationalCodeStore
-  , relationalTokenStore
-  , relationalRefreshStore
-  ) where
+module Hx.OAuth2.Store.Relational (
+  Schema (..),
+  openSchema,
+  closeSchema,
+  migrate,
+  schemaVersion,
+  sweep,
+  relationalClientStore,
+  relationalCodeStore,
+  relationalTokenStore,
+  relationalRefreshStore,
+) where
 
 import Control.Monad (forM_)
 import Control.Monad.IO.Class (MonadIO (..))
 import Data.Aeson (Value, decodeStrict, encode)
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Lazy as BL
+import Data.ByteString.Lazy qualified as BL
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import Database.SQLite.Simple
-  ( Connection
-  , Only (..)
-  , close
-  , execute
-  , execute_
-  , open
-  , query
-  , query_
-  , withExclusiveTransaction
-  , (:.) (..)
-  )
-import qualified Database.SQLite.Simple as Sql
-import Hx.OAuth2.Core.Client
-  ( Client (..)
-  , SecretHash (..)
-  , authMethodFromText
-  , authMethodText
-  , grantTypeFromText
-  , grantTypeText
-  )
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Database.SQLite.Simple (
+  Connection,
+  Only (..),
+  close,
+  execute,
+  execute_,
+  open,
+  query,
+  query_,
+  withExclusiveTransaction,
+  (:.) (..),
+ )
+import Database.SQLite.Simple qualified as Sql
+import Hx.OAuth2.Core.Client (
+  Client (..),
+  SecretHash (..),
+  authMethodFromText,
+  authMethodText,
+  grantTypeFromText,
+  grantTypeText,
+ )
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect, redirectValue)
-import qualified Hx.OAuth2.Core.Scope as Scope
+import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), hasExpired)
-import Hx.OAuth2.Core.Types
-  ( ClientId (..)
-  , ClientSecret (..)
-  , CodeChallenge (..)
-  , FamilyId (..)
-  , Fingerprint (..)
-  , RedirectUri (..)
-  , ResourceIndicator (..)
-  , Subject (..)
-  )
+import Hx.OAuth2.Core.Types (
+  ClientId (..),
+  ClientSecret (..),
+  CodeChallenge (..),
+  FamilyId (..),
+  Fingerprint (..),
+  RedirectUri (..),
+  ResourceIndicator (..),
+  Subject (..),
+ )
 import Hx.OAuth2.Store.Ports
 
 newtype Schema = Schema {schemaConnection :: Connection}
@@ -166,7 +164,10 @@ relationalClientStore schema =
     , registrationDigest = \(ClientId identifier) ->
         liftIO $ do
           rows <-
-            query connection "SELECT registration FROM clients WHERE id = ?" (Only identifier)
+            query
+              connection
+              "SELECT registration FROM clients WHERE id = ?"
+              (Only identifier)
           pure (fmap Fingerprint (listToMaybe rows >>= fromOnly))
     }
  where
@@ -335,7 +336,10 @@ relationalRefreshStore schema =
     , revokeFamily = \(FamilyId family) ->
         liftIO . withExclusiveTransaction connection $ do
           rows <-
-            query connection "SELECT digest FROM family_tokens WHERE family = ?" (Only family)
+            query
+              connection
+              "SELECT digest FROM family_tokens WHERE family = ?"
+              (Only family)
           execute connection "DELETE FROM refresh WHERE family = ?" (Only family)
           execute
             connection
@@ -360,7 +364,8 @@ selectRefresh connection digest = do
   pure (rows >>= maybe [] pure . storedRefreshOf)
 
 clientOf
-  :: (Text, Maybe ByteString, Text, Text, Text, Text, Text, Maybe Text) -> Maybe Client
+  :: (Text, Maybe ByteString, Text, Text, Text, Text, Text, Maybe Text)
+  -> Maybe Client
 clientOf (identifier, secret, redirects, grants, scopes, method, keys, shared) = do
   endpoints <- traverse endpointOf (split' redirects)
   allowed <- traverse grantTypeFromText (split' grants)
