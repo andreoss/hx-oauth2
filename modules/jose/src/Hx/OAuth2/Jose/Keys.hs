@@ -6,6 +6,8 @@ module Hx.OAuth2.Jose.Keys (
   signingKey,
   publishedKey,
   renderKeySet,
+  rotateInto,
+  retire,
 ) where
 
 import Data.Aeson (Value (..), object, toJSON, (.=))
@@ -52,3 +54,11 @@ publishedKey key =
 
 renderKeySet :: KeySet -> Value
 renderKeySet (KeySet keys) = object ["keys" .= map publishedKey keys]
+
+rotateInto :: SigningKey -> KeySet -> KeySet
+rotateInto key (KeySet keys) =
+  KeySet (key : filter ((/= signingKeyId key) . signingKeyId) keys)
+
+retire :: KeyId -> KeySet -> KeySet
+retire identifier (KeySet keys) =
+  KeySet (filter ((/= identifier) . signingKeyId) keys)

@@ -139,6 +139,7 @@ import Hx.OAuth2.Server.Register (
   forgetRegistration,
   readRegistration,
   register,
+  updateRegistration,
  )
 import Hx.OAuth2.Server.Token (
   Issued (..),
@@ -187,6 +188,7 @@ handlers environment =
     :<|> pushedHandler environment
     :<|> registerHandler environment
     :<|> registrationHandler environment
+    :<|> updateHandler environment
     :<|> forgetHandler environment
     :<|> keysHandler environment
     :<|> healthHandler environment
@@ -665,6 +667,26 @@ registrationHandler environment identifier header = do
         "no-store"
         (enrolmentOfClient (environmentIssuer environment) client)
     )
+
+updateHandler
+  :: (Serving m) => Environment m -> Text -> Maybe Text -> Value -> m Enrolled
+updateHandler environment identifier header document = do
+  presented <- either refuse pure (bearerOf header)
+  case decodeRegistration document of
+    Failure faults -> refuse (toOAuthError faults)
+    Success request -> do
+      outcome <-
+        updateRegistration
+          (environmentClients environment)
+          (ClientId identifier)
+          presented
+          request
+      client <- either refuse pure outcome
+      pure
+        ( addHeader
+            "no-store"
+            (enrolmentOfClient (environmentIssuer environment) client)
+        )
 
 forgetHandler
   :: (Serving m) => Environment m -> Text -> Maybe Text -> m NoContent

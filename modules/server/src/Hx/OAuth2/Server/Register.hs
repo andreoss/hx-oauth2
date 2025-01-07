@@ -2,10 +2,12 @@ module Hx.OAuth2.Server.Register (
   Registered (..),
   register,
   readRegistration,
+  updateRegistration,
   forgetRegistration,
 ) where
 
 import Data.Aeson (Value)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (
   AuthMethod (..),
@@ -152,3 +154,37 @@ refusedRedirect detail = describe detail (oauthError InvalidRedirectUri)
 
 refusedToken :: OAuthError
 refusedToken = describe "the registration is not yours" (oauthError InvalidToken)
+
+updateRegistration
+  :: (Monad m)
+  => ClientStore m
+  -> ClientId
+  -> Text
+  -> RegistrationRequest
+  -> m (Either OAuthError Client)
+updateRegistration store identifier presented request = do
+  outcome <- readRegistration store identifier presented
+  case (outcome, shaped request) of
+    (Left reason, _) -> pure (Left reason)
+    (_, Left reason) -> pure (Left reason)
+    (Right held, Right (endpoints, grants, method, keys)) -> do
+      digest <- registrationDigest store identifier
+      case digest of
+        Nothing -> pure (Left refusedToken)
+        Just kept
+          | method == ClientSecretJwt && isNothing (clientSharedSecret held) ->
+              pure
+                ( Left
+                    (refusedMetadata "the method needs a shared secret already held")
+                )
+          | otherwise -> do
+              let replaced =
+                    held
+                      { clientRedirects = endpoints
+                      , clientGrants = grants
+                      , clientScopes = registeringScope request
+                      , clientAuthMethod = method
+                      , clientKeys = keys
+                      }
+              saveClient store replaced kept
+              pure (Right replaced)

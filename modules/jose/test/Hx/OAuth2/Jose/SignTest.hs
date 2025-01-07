@@ -6,6 +6,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List (sort)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Hx.OAuth2.Core.Types (KeyId (..))
 import Hx.OAuth2.Jose.Keys
 import Hx.OAuth2.Jose.Sign
 import Jose.Jwa (JwsAlg (..))
@@ -32,6 +33,7 @@ tests =
       , publishesOurFixedMembers key
       , rendersAKeySet key
       , refusesAnUnpermittedAlgorithm key
+      , rotationTests
       ]
 
 signedWith :: IO SigningKey -> IO (SigningKey, Text)
@@ -101,3 +103,45 @@ refusesAnUnpermittedAlgorithm held = testCase "an unpermitted algorithm is refus
 
 isLeft :: Either a b -> Bool
 isLeft = either (const True) (const False)
+
+rotationTests :: TestTree
+rotationTests =
+  withResource (generateSigningKey 256 "one" RS256) (const (pure ())) $ \first' ->
+    withResource (generateSigningKey 256 "two" RS256) (const (pure ())) $ \second ->
+      testGroup
+        "rotation"
+        [ signsWithTheNewest first' second
+        , publishesBoth first' second
+        , stillAnswersForTheOlder first' second
+        , retiresAKey first' second
+        ]
+
+setOf :: IO SigningKey -> IO SigningKey -> IO KeySet
+setOf held other = do
+  a <- held
+  b <- other
+  pure (rotateInto b (keySetOf [a]))
+
+signsWithTheNewest :: IO SigningKey -> IO SigningKey -> TestTree
+signsWithTheNewest held other = testCase "the newest key signs" $ do
+  keys <- setOf held other
+  fmap signingKeyId (signingKey keys Nothing) @?= Just (KeyId "two")
+
+publishesBoth :: IO SigningKey -> IO SigningKey -> TestTree
+publishesBoth held other = testCase "both keys stay published" $ do
+  keys <- setOf held other
+  length (keySetKeys keys) @?= 2
+
+stillAnswersForTheOlder :: IO SigningKey -> IO SigningKey -> TestTree
+stillAnswersForTheOlder held other = testCase "the older key is still named" $ do
+  keys <- setOf held other
+  fmap signingKeyId (signingKey keys (Just (KeyId "one"))) @?= Just (KeyId "one")
+
+retiresAKey :: IO SigningKey -> IO SigningKey -> TestTree
+retiresAKey held other = testCase "a retired key is gone" $ do
+  keys <- setOf held other
+  let left = retire (KeyId "one") keys
+  ( length (keySetKeys left)
+    , fmap signingKeyId (signingKey left (Just (KeyId "one")))
+    )
+    @?= (1, Nothing)

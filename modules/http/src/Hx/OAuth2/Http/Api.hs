@@ -8,6 +8,7 @@ module Hx.OAuth2.Http.Api (
   PushedEndpoint,
   RegisterEndpoint,
   RegistrationEndpoint,
+  UpdateEndpoint,
   ForgetEndpoint,
   KeysEndpoint,
   HealthEndpoint,
@@ -138,6 +139,13 @@ type RegistrationEndpoint =
     :> Header "Authorization" Text
     :> Verb 'GET 200 '[JSON] Enrolled
 
+type UpdateEndpoint =
+  "register"
+    :> Capture "client_id" Text
+    :> Header "Authorization" Text
+    :> ReqBody '[JSON] Value
+    :> Verb 'PUT 200 '[JSON] Enrolled
+
 type ForgetEndpoint =
   "register"
     :> Capture "client_id" Text
@@ -169,6 +177,7 @@ type Api =
     :<|> PushedEndpoint
     :<|> RegisterEndpoint
     :<|> RegistrationEndpoint
+    :<|> UpdateEndpoint
     :<|> ForgetEndpoint
     :<|> KeysEndpoint
     :<|> HealthEndpoint

@@ -299,6 +299,7 @@ tests =
           [ registersAClient key
           , refusesABadEndpointOnRegistration key
           , readsAndWithdrawsItsRegistration key
+          , replacesItsRegistration key
           , refusesAnotherRegistrationToken key
           ]
       , testGroup
@@ -972,3 +973,53 @@ carriesTheCorrelation key = testCase "an identifier is carried back" $
   withServer key $ \manager port -> do
     answer <- getWith manager port "/health" [("X-Request-Id", "one")]
     lookup "x-request-id" (answerHeaders answer) @?= Just "one"
+
+replacesItsRegistration :: IO SigningKey -> TestTree
+replacesItsRegistration key = testCase "a client replaces what it registered" $
+  withServer key $ \manager port -> do
+    made <-
+      postJson
+        manager
+        "/register"
+        port
+        ( object
+            [ "redirect_uris" .= (["https://new.example/cb"] :: [Text])
+            , "grant_types" .= (["authorization_code"] :: [Text])
+            ]
+        )
+        []
+    case decode (answerBody made) of
+      Nothing -> assertFailure "the registration did not decode"
+      Just enrolled -> do
+        let bearer =
+              [("Authorization", "Bearer " <> fromMaybe "" (registeredAccess enrolled))]
+        answer <-
+          putJson
+            manager
+            ("/register/" <> T.unpack (registeredClientId enrolled))
+            port
+            ( object
+                [ "redirect_uris" .= (["https://other.example/cb"] :: [Text])
+                , "grant_types" .= (["client_credentials"] :: [Text])
+                ]
+            )
+            bearer
+        ( answerStatus answer
+          , fmap registeredRedirectUris (decode (answerBody answer))
+          , fmap registeredGrantTypes (decode (answerBody answer))
+          )
+          @?= (200, Just ["https://other.example/cb"], Just ["client_credentials"])
+
+putJson :: Manager -> String -> Port -> Value -> [(Text, Text)] -> IO Answer
+putJson manager path port document extra = do
+  request <- parseRequest ("http://127.0.0.1:" <> show port <> path)
+  answerOf
+    <$> httpLbs
+      request
+        { method = "PUT"
+        , requestBody = RequestBodyLBS (encode document)
+        , requestHeaders =
+            ("Content-Type", "application/json")
+              : [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
+        }
+      manager
