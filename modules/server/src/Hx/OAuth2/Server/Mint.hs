@@ -18,6 +18,7 @@ import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (
+  Acr (..),
   ClientId (..),
   Issuer (..),
   Jti (..),
@@ -40,6 +41,8 @@ data Claims = Claims
   , claimIdentifier :: Jti
   , claimConfirmation :: Maybe Text
   , claimDetails :: AuthorizationDetails
+  , claimContext :: Maybe Acr
+  , claimAuthenticatedAt :: Maybe Instant
   }
   deriving stock (Eq, Show)
 
@@ -75,6 +78,10 @@ claimsOf claims =
         <> [ "authorization_details" .= detailsValue (claimDetails claims)
            | not (null (detailsList (claimDetails claims)))
            ]
+        <> ["acr" .= contextOf context | Just context <- [claimContext claims]]
+        <> [ "auth_time" .= secondsOf at
+           | Just at <- [claimAuthenticatedAt claims]
+           ]
     )
  where
   Issuer issuerName = claimIssuer claims
@@ -82,6 +89,7 @@ claimsOf claims =
   clientName (ClientId c) = c
   identifier (Jti j) = j
   secondsOf (Instant t) = truncate t :: Int
+  contextOf (Acr value) = value
   hasScope = not (Scope.isEmpty (claimScope claims))
   audience = case [r | ResourceIndicator r <- claimAudience claims] of
     [] -> [issuerName]

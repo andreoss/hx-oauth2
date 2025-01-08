@@ -41,6 +41,7 @@ import Hx.OAuth2.Core.Time (
  )
 import Hx.OAuth2.Core.Types (
   AccessToken (..),
+  Acr,
   ClientId (..),
   FamilyId (..),
   Issuer,
@@ -125,6 +126,8 @@ exchange vault lifetimes client binding request = do
                 , grantScope = codeScope code
                 , grantResources = codeResources code
                 , grantDetails = codeDetails code
+                , grantContext = codeContext code
+                , grantAuthenticatedAt = codeAuthenticatedAt code
                 , grantRenewable = allowsGrant RefreshTokenGrantType client
                 , grantConfirmation = binding
                 }
@@ -169,6 +172,8 @@ renew vault lifetimes client request = do
                 , grantScope = asked
                 , grantResources = refreshResources held
                 , grantDetails = noDetails
+                , grantContext = Nothing
+                , grantAuthenticatedAt = Nothing
                 , grantRenewable = True
                 , grantConfirmation = Nothing
                 }
@@ -189,6 +194,8 @@ data Grant = Grant
   , grantScope :: Scopes
   , grantResources :: [ResourceIndicator]
   , grantDetails :: AuthorizationDetails
+  , grantContext :: Maybe Acr
+  , grantAuthenticatedAt :: Maybe Instant
   , grantRenewable :: Bool
   , grantConfirmation :: Maybe Text
   }
@@ -221,6 +228,8 @@ grantDirectly vault lifetimes client request
             , grantScope = asked
             , grantResources = directResources request
             , grantDetails = noDetails
+            , grantContext = Nothing
+            , grantAuthenticatedAt = Nothing
             , grantRenewable = False
             , grantConfirmation = Nothing
             }
@@ -254,6 +263,8 @@ issue vault lifetimes current grant = do
         , claimIdentifier = Jti identifier
         , claimConfirmation = grantConfirmation grant
         , claimDetails = grantDetails grant
+        , claimContext = grantContext grant
+        , claimAuthenticatedAt = grantAuthenticatedAt grant
         }
   secret <- either (const freshSecret) pure minted
   let digest = fingerprintOf secret
@@ -267,6 +278,8 @@ issue vault lifetimes current grant = do
       , tokenScope = grantScope grant
       , tokenResources = grantResources grant
       , tokenDetails = grantDetails grant
+      , tokenContext = grantContext grant
+      , tokenAuthenticatedAt = grantAuthenticatedAt grant
       , tokenConfirmation = grantConfirmation grant
       , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
       }

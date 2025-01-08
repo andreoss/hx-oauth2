@@ -11,6 +11,7 @@ module Hx.OAuth2.Core.Types (
   Jti (..),
   KeyId (..),
   UserCode (..),
+  Acr (..),
   Fingerprint (..),
   FamilyId (..),
   Sensitive (..),
@@ -139,3 +140,7 @@ instance Show DeviceCode where
 
 instance Show CodeVerifier where
   show _ = "CodeVerifier <redacted>"
+
+newtype Acr = Acr Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, IsString)

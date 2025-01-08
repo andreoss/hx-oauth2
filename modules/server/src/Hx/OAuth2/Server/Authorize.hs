@@ -87,14 +87,26 @@ authorize clients codes consent lifetimes subject request = do
         decided <- decisionOf consent subject client asked
         case decided of
           Refused -> refuse redirect AccessDenied "the end user refused"
-          Agreed agreed -> bind client redirect agreed
+          Agreed agreed context at ->
+            if satisfied context
+              then bind client redirect agreed context at
+              else
+                refuse
+                  redirect
+                  AccessDenied
+                  "the authentication asked for was not reached"
    where
     asked =
       if Scope.isEmpty (requestedScope request)
         then clientScopes client
         else requestedScope request
 
-  bind client redirect agreed = do
+  satisfied context = case (requestedAcrValues request, context) of
+    ([], _) -> True
+    (_, Nothing) -> False
+    (wanted, Just reached) -> reached `elem` wanted
+
+  bind client redirect agreed context at = do
     current <- now
     secret <- freshSecret
     saveCode
@@ -108,6 +120,8 @@ authorize clients codes consent lifetimes subject request = do
         , codeChallenge = requestedChallenge request
         , codeResources = requestedResources request
         , codeDetails = requestedDetails request
+        , codeContext = context
+        , codeAuthenticatedAt = at
         , codeExpiry = expiresAt current (authorizationCodeTtl lifetimes)
         }
     pure

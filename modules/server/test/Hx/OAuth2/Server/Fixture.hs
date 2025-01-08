@@ -107,6 +107,8 @@ authorizationRequest cid scope =
     , requestedChallengeMethod = S256
     , requestedResources = []
     , requestedDetails = noDetails
+    , requestedAcrValues = []
+    , requestedMaxAge = Nothing
     }
 
 exchangeRequest :: AuthorizationCode -> AuthorizationCodeRequest

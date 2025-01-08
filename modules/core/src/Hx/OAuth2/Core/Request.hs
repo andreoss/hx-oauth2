@@ -50,8 +50,10 @@ import Hx.OAuth2.Core.Error (
  )
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
 import Hx.OAuth2.Core.Scope (Scopes, empty, parseScopes)
+import Hx.OAuth2.Core.Time (Seconds (..))
 import Hx.OAuth2.Core.Types (
   AccessToken (..),
+  Acr (..),
   Audience (..),
   AuthorizationCode (..),
   ClientId (..),
@@ -93,6 +95,8 @@ data AuthorizationRequest = AuthorizationRequest
   , requestedChallengeMethod :: ChallengeMethod
   , requestedResources :: [ResourceIndicator]
   , requestedDetails :: AuthorizationDetails
+  , requestedAcrValues :: [Acr]
+  , requestedMaxAge :: Maybe Seconds
   }
   deriving stock (Eq, Show)
 
@@ -165,6 +169,8 @@ authorizationParams =
   , "code_challenge_method"
   , "resource"
   , "authorization_details"
+  , "acr_values"
+  , "max_age"
   ]
 
 tokenParams :: [Text]
@@ -231,6 +237,8 @@ decodeAuthorizationRequest p =
     <*> challengeMethod
     <*> resources
     <*> details
+    <*> acrValues
+    <*> maxAge
  where
   responseType =
     required "response_type" p `andThen` \case
@@ -274,6 +282,16 @@ decodeAuthorizationRequest p =
             "authorization_details"
             "not a document of details"
         Right value -> pure value
+  acrValues =
+    single "acr_values" p `andThen` \case
+      Nothing -> pure []
+      Just raw -> pure (map Acr (T.words raw))
+  maxAge =
+    single "max_age" p `andThen` \case
+      Nothing -> pure Nothing
+      Just raw -> case reads (T.unpack raw) of
+        [(seconds, "")] | seconds >= 0 -> pure (Just (Seconds seconds))
+        _ -> invalid "max_age" "not a number of seconds"
 
 decodeTokenRequest :: Params -> Decoded TokenRequest
 decodeTokenRequest p =

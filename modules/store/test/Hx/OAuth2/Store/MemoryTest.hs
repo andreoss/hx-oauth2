@@ -42,6 +42,8 @@ storedCode expiry =
     , codeChallenge = "challenge"
     , codeResources = []
     , codeDetails = noDetails
+    , codeContext = Nothing
+    , codeAuthenticatedAt = Nothing
     , codeExpiry = expiry
     }
 
@@ -54,6 +56,8 @@ storedToken expiry =
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []
     , tokenDetails = noDetails
+    , tokenContext = Nothing
+    , tokenAuthenticatedAt = Nothing
     , tokenConfirmation = Nothing
     , tokenExpiry = expiry
     }

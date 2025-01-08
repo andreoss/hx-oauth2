@@ -138,6 +138,8 @@ poll vault devices lifetimes client request = do
                   , grantScope = deviceScope held
                   , grantResources = deviceResources held
                   , grantDetails = noDetails
+                  , grantContext = Nothing
+                  , grantAuthenticatedAt = Nothing
                   , grantRenewable = allowsGrant RefreshTokenGrantType client
                   , grantConfirmation = Nothing
                   }

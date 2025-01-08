@@ -8,6 +8,7 @@ import Hx.OAuth2.Core.Request (AuthorizationRequest (..))
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), defaultLifetimes)
 import Hx.OAuth2.Core.Types (
+  Acr (..),
   ClientId (..),
   RedirectUri (..),
   Sensitive (..),
@@ -58,6 +59,8 @@ tests =
     , defaultsToRegisteredScope
     , refusesWhenTheUserRefuses
     , narrowsToWhatWasAgreed
+    , refusesWhenTheContextIsNotReached
+    , bindsTheContextThatWasReached
     ]
 
 grantsACode :: TestTree
@@ -176,5 +179,48 @@ narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
   sparing =
     Consent
       { presentSubject = pure (Just "alice")
-      , decisionOf = \_ _ _ -> pure (Agreed (Scope.fromList ["read"]))
+      , decisionOf = \_ _ _ -> pure (Agreed (Scope.fromList ["read"]) Nothing Nothing)
+      }
+
+refusesWhenTheContextIsNotReached :: TestTree
+refusesWhenTheContextIsNotReached =
+  testCase "an authentication not reached is refused" $ do
+    store <- newClientStore [confidential]
+    codes <- newCodeStore
+    outcome <-
+      runFake
+        (Instant 1000)
+        (authorize store codes weak defaultLifetimes "alice" asking)
+    fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
+ where
+  asking =
+    (authorizationRequest (ClientId "web") "read")
+      { requestedAcrValues = [Acr "strong"]
+      }
+  weak =
+    Consent
+      { presentSubject = pure (Just "alice")
+      , decisionOf = \_ _ scope -> pure (Agreed scope (Just (Acr "weak")) Nothing)
+      }
+
+bindsTheContextThatWasReached :: TestTree
+bindsTheContextThatWasReached =
+  testCase "the authentication reached is bound to the code" $ do
+    store <- newClientStore [confidential]
+    codes <- newCodeStore
+    outcome <-
+      runFake
+        (Instant 1000)
+        (authorize store codes strong defaultLifetimes "alice" asking)
+    void outcome @?= Right ()
+ where
+  asking =
+    (authorizationRequest (ClientId "web") "read")
+      { requestedAcrValues = [Acr "strong"]
+      }
+  strong =
+    Consent
+      { presentSubject = pure (Just "alice")
+      , decisionOf = \_ _ scope ->
+          pure (Agreed scope (Just (Acr "strong")) (Just (Instant 900)))
       }

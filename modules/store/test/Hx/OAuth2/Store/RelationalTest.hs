@@ -54,6 +54,8 @@ storedCode expiry =
     , codeChallenge = "challenge"
     , codeResources = []
     , codeDetails = noDetails
+    , codeContext = Nothing
+    , codeAuthenticatedAt = Nothing
     , codeExpiry = expiry
     }
 
@@ -66,6 +68,8 @@ storedToken expiry =
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []
     , tokenDetails = noDetails
+    , tokenContext = Nothing
+    , tokenAuthenticatedAt = Nothing
     , tokenConfirmation = Nothing
     , tokenExpiry = expiry
     }
@@ -119,13 +123,13 @@ appliesMigrations :: TestTree
 appliesMigrations = testCase "the schema reaches its version" $
   withSchema $ \schema -> do
     version <- schemaVersion schema
-    version @?= 2
+    version @?= 3
 
 appliesThemOnce :: TestTree
 appliesThemOnce = testCase "applying again changes nothing" $
   withSchema $ \schema -> do
     again <- migrate schema
-    again @?= 2
+    again @?= 3
 
 keepsAClient :: TestTree
 keepsAClient = testCase "a client is read back as it was written" $

@@ -69,6 +69,8 @@ trade vault lifetimes client request = do
                     , grantSubject = tokenSubject held
                     , grantScope = asked held
                     , grantDetails = noDetails
+                    , grantContext = Nothing
+                    , grantAuthenticatedAt = Nothing
                     , grantResources =
                         if null targets then tokenResources held else targets
                     , grantRenewable = False

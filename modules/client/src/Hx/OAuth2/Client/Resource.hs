@@ -6,6 +6,7 @@ module Hx.OAuth2.Client.Resource (
   renderChallenge,
   verifyByInspection,
   protect,
+  stepUp,
 ) where
 
 import Data.CaseInsensitive qualified as CI
@@ -136,3 +137,23 @@ protect check next request respond =
       [(hAuthenticate, TE.encodeUtf8 (renderChallenge challenge))]
       ""
   hAuthenticate = "WWW-Authenticate"
+
+stepUp :: [Text] -> Maybe Int -> Challenge
+stepUp wanted olderThan =
+  Challenge
+    { challengeError = Just "insufficient_user_authentication"
+    , challengeDescription = describedBy wanted olderThan
+    , challengeScope = Scope.empty
+    }
+ where
+  describedBy [] Nothing = "a stronger authentication is needed"
+  describedBy values Nothing =
+    "one of " <> T.intercalate " " values <> " is needed"
+  describedBy [] (Just age) =
+    "an authentication newer than " <> T.pack (show age) <> " seconds is needed"
+  describedBy values (Just age) =
+    "one of "
+      <> T.intercalate " " values
+      <> " newer than "
+      <> T.pack (show age)
+      <> " seconds is needed"

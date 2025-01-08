@@ -22,6 +22,7 @@ import Hx.OAuth2.Core.Detail (AuthorizationDetails)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant, Seconds)
 import Hx.OAuth2.Core.Types (
+  Acr,
   ClientId,
   CodeChallenge,
   FamilyId,
@@ -47,6 +48,8 @@ data StoredCode = StoredCode
   , codeChallenge :: CodeChallenge
   , codeResources :: [ResourceIndicator]
   , codeDetails :: AuthorizationDetails
+  , codeContext :: Maybe Acr
+  , codeAuthenticatedAt :: Maybe Instant
   , codeExpiry :: Instant
   }
   deriving stock (Eq, Show)
@@ -71,6 +74,8 @@ data StoredToken = StoredToken
   , tokenScope :: Scopes
   , tokenResources :: [ResourceIndicator]
   , tokenDetails :: AuthorizationDetails
+  , tokenContext :: Maybe Acr
+  , tokenAuthenticatedAt :: Maybe Instant
   , tokenConfirmation :: Maybe Text
   , tokenExpiry :: Instant
   }

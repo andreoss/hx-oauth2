@@ -31,6 +31,7 @@ tests =
         , takesNothingWhenAbsent
         ]
     , proofTests
+    , stepUpTests
     , testGroup
         "challenge"
         [ namesTheRealm
@@ -176,3 +177,36 @@ verifiesUnderItsOwnKey held = testCase "the proof verifies under its own key" $ 
     @?= Just (Just ())
  where
   asRight = either (const Nothing) Just
+
+stepUpTests :: TestTree
+stepUpTests =
+  testGroup
+    "step up"
+    [ namesTheFaultItRaises
+    , namesWhatIsWanted
+    , namesHowRecent
+    , saysSomethingWithNeither
+    ]
+
+namesTheFaultItRaises :: TestTree
+namesTheFaultItRaises =
+  testCase "the fault names insufficient authentication" $
+    challengeError (stepUp [] Nothing) @?= Just "insufficient_user_authentication"
+
+namesWhatIsWanted :: TestTree
+namesWhatIsWanted =
+  testCase "the values wanted are named" $
+    assertBool "not named" $
+      T.isInfixOf "strong" (challengeDescription (stepUp ["strong"] Nothing))
+
+namesHowRecent :: TestTree
+namesHowRecent =
+  testCase "how recent it must be is named" $
+    assertBool "not named" $
+      T.isInfixOf "60 seconds" (challengeDescription (stepUp ["strong"] (Just 60)))
+
+saysSomethingWithNeither :: TestTree
+saysSomethingWithNeither =
+  testCase "something is said with neither given" $
+    assertBool "said nothing" $
+      not (T.null (challengeDescription (stepUp [] Nothing)))
