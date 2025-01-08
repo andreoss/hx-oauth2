@@ -20,6 +20,7 @@ import Hx.OAuth2.Core.Client (
   Client (..),
   GrantType (..),
  )
+import Hx.OAuth2.Core.Detail (noDetails)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect)
 import Hx.OAuth2.Core.Request (
@@ -105,6 +106,7 @@ authorizationRequest cid scope =
     , requestedChallenge = challenge
     , requestedChallengeMethod = S256
     , requestedResources = []
+    , requestedDetails = noDetails
     }
 
 exchangeRequest :: AuthorizationCode -> AuthorizationCodeRequest

@@ -13,6 +13,7 @@ import Hx.OAuth2.Core.Client (
   GrantType (..),
   allowsGrant,
  )
+import Hx.OAuth2.Core.Detail (noDetails)
 import Hx.OAuth2.Core.Entropy (MonadEntropy (..))
 import Hx.OAuth2.Core.Error (
   ErrorCode (..),
@@ -136,6 +137,7 @@ poll vault devices lifetimes client request = do
                   , grantSubject = Just subject
                   , grantScope = deviceScope held
                   , grantResources = deviceResources held
+                  , grantDetails = noDetails
                   , grantRenewable = allowsGrant RefreshTokenGrantType client
                   , grantConfirmation = Nothing
                   }

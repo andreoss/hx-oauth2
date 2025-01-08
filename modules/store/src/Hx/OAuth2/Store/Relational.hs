@@ -41,6 +41,7 @@ import Hx.OAuth2.Core.Client (
   grantTypeFromText,
   grantTypeText,
  )
+import Hx.OAuth2.Core.Detail (parseDetails, renderDetails)
 import Hx.OAuth2.Core.Redirect (ValidRedirect, parseRedirect, redirectValue)
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..), hasExpired)
@@ -80,6 +81,13 @@ migrations =
         \family TEXT NOT NULL, expiry REAL NOT NULL)"
       , "CREATE TABLE spent_refresh (digest BLOB PRIMARY KEY, family TEXT NOT NULL)"
       , "CREATE TABLE family_tokens (family TEXT NOT NULL, digest BLOB NOT NULL)"
+      ]
+    )
+  ,
+    ( 2
+    ,
+      [ "ALTER TABLE codes ADD COLUMN details TEXT NOT NULL DEFAULT '[]'"
+      , "ALTER TABLE tokens ADD COLUMN details TEXT NOT NULL DEFAULT '[]'"
       ]
     )
   ]
@@ -185,8 +193,9 @@ relationalCodeStore schema =
           execute
             connection
             "INSERT OR REPLACE INTO codes \
-            \(digest, client, subject, redirect, scope, challenge, resources, expiry) \
-            \VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            \(digest, client, subject, redirect, scope, challenge, resources, \
+            \details, expiry) \
+            \VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
             ( digest
             , named (codeClient held)
             , subjectOf (codeSubject held)
@@ -194,6 +203,7 @@ relationalCodeStore schema =
             , Scope.renderScopes (codeScope held)
             , challengeOf' (codeChallenge held)
             , joined [raw | ResourceIndicator raw <- codeResources held]
+            , renderDetails (codeDetails held)
             , secondsOf (codeExpiry held)
             )
     , consumeCode = \(Fingerprint digest) current ->
@@ -201,7 +211,8 @@ relationalCodeStore schema =
           rows <-
             query
               connection
-              "SELECT client, subject, redirect, scope, challenge, resources, expiry \
+              "SELECT client, subject, redirect, scope, challenge, resources, \
+              \details, expiry \
               \FROM codes WHERE digest = ?"
               (Only digest)
           case rows >>= maybe [] pure . storedCodeOf of
@@ -251,14 +262,16 @@ relationalTokenStore schema =
           execute
             connection
             "INSERT OR REPLACE INTO tokens \
-            \(digest, client, actor, subject, scope, resources, confirmation, expiry) \
-            \VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            \(digest, client, actor, subject, scope, resources, details, \
+            \confirmation, expiry) \
+            \VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
             ( digest
             , named (tokenClient held)
             , fmap named (tokenActor held)
             , fmap subjectOf (tokenSubject held)
             , Scope.renderScopes (tokenScope held)
             , joined [raw | ResourceIndicator raw <- tokenResources held]
+            , renderDetails (tokenDetails held)
             , tokenConfirmation held
             , secondsOf (tokenExpiry held)
             )
@@ -267,7 +280,8 @@ relationalTokenStore schema =
           rows <-
             query
               connection
-              "SELECT client, actor, subject, scope, resources, confirmation, expiry \
+              "SELECT client, actor, subject, scope, resources, details, \
+              \confirmation, expiry \
               \FROM tokens WHERE digest = ?"
               (Only digest)
           pure $ case rows >>= maybe [] pure . storedTokenOf of
@@ -391,35 +405,42 @@ decodeKeys :: Text -> Maybe [Value]
 decodeKeys = decodeStrict . TE.encodeUtf8
 
 storedCodeOf
-  :: (Text, Text, Maybe Text, Text, Text, Text, Double) -> Maybe StoredCode
-storedCodeOf (client, subject, redirect, scope, challenge, resources, expiry) = do
-  parsed <- either (const Nothing) Just (Scope.parseScopes scope)
-  pure
-    StoredCode
-      { codeClient = ClientId client
-      , codeSubject = Subject subject
-      , codeRedirect = fmap RedirectUri redirect
-      , codeScope = parsed
-      , codeChallenge = CodeChallenge challenge
-      , codeResources = map ResourceIndicator (split' resources)
-      , codeExpiry = Instant (realToFrac expiry)
-      }
+  :: (Text, Text, Maybe Text, Text, Text, Text, Text, Double)
+  -> Maybe StoredCode
+storedCodeOf
+  (client, subject, redirect, scope, challenge, resources, details, expiry) = do
+    parsed <- either (const Nothing) Just (Scope.parseScopes scope)
+    held <- either (const Nothing) Just (parseDetails details)
+    pure
+      StoredCode
+        { codeClient = ClientId client
+        , codeSubject = Subject subject
+        , codeRedirect = fmap RedirectUri redirect
+        , codeScope = parsed
+        , codeChallenge = CodeChallenge challenge
+        , codeResources = map ResourceIndicator (split' resources)
+        , codeDetails = held
+        , codeExpiry = Instant (realToFrac expiry)
+        }
 
 storedTokenOf
-  :: (Text, Maybe Text, Maybe Text, Text, Text, Maybe Text, Double)
+  :: (Text, Maybe Text, Maybe Text, Text, Text, Text, Maybe Text, Double)
   -> Maybe StoredToken
-storedTokenOf (client, actor, subject, scope, resources, confirmation, expiry) = do
-  parsed <- either (const Nothing) Just (Scope.parseScopes scope)
-  pure
-    StoredToken
-      { tokenClient = ClientId client
-      , tokenActor = fmap ClientId actor
-      , tokenSubject = fmap Subject subject
-      , tokenScope = parsed
-      , tokenResources = map ResourceIndicator (split' resources)
-      , tokenConfirmation = confirmation
-      , tokenExpiry = Instant (realToFrac expiry)
-      }
+storedTokenOf
+  (client, actor, subject, scope, resources, details, confirmation, expiry) = do
+    parsed <- either (const Nothing) Just (Scope.parseScopes scope)
+    held <- either (const Nothing) Just (parseDetails details)
+    pure
+      StoredToken
+        { tokenClient = ClientId client
+        , tokenActor = fmap ClientId actor
+        , tokenSubject = fmap Subject subject
+        , tokenScope = parsed
+        , tokenResources = map ResourceIndicator (split' resources)
+        , tokenDetails = held
+        , tokenConfirmation = confirmation
+        , tokenExpiry = Instant (realToFrac expiry)
+        }
 
 storedRefreshOf
   :: (Text, Text, Text, Text, Text, Double) -> Maybe StoredRefresh

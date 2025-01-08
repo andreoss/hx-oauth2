@@ -42,6 +42,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
+import Hx.OAuth2.Core.Detail (AuthorizationDetails, noDetails, parseDetails)
 import Hx.OAuth2.Core.Error (
   ErrorCode (..),
   OAuthError (..),
@@ -91,6 +92,7 @@ data AuthorizationRequest = AuthorizationRequest
   , requestedChallenge :: CodeChallenge
   , requestedChallengeMethod :: ChallengeMethod
   , requestedResources :: [ResourceIndicator]
+  , requestedDetails :: AuthorizationDetails
   }
   deriving stock (Eq, Show)
 
@@ -162,6 +164,7 @@ authorizationParams =
   , "code_challenge"
   , "code_challenge_method"
   , "resource"
+  , "authorization_details"
   ]
 
 tokenParams :: [Text]
@@ -227,6 +230,7 @@ decodeAuthorizationRequest p =
     <*> challenge
     <*> challengeMethod
     <*> resources
+    <*> details
  where
   responseType =
     required "response_type" p `andThen` \case
@@ -260,6 +264,16 @@ decodeAuthorizationRequest p =
       "S256" -> pure S256
       other -> invalid "code_challenge_method" ("unsupported: " <> other)
   resources = traverse indicator (values "resource" p)
+  details =
+    single "authorization_details" p `andThen` \case
+      Nothing -> pure noDetails
+      Just raw -> case parseDetails raw of
+        Left _ ->
+          refuse
+            InvalidAuthorizationDetails
+            "authorization_details"
+            "not a document of details"
+        Right value -> pure value
 
 decodeTokenRequest :: Params -> Decoded TokenRequest
 decodeTokenRequest p =

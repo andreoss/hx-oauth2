@@ -17,6 +17,7 @@ import Hx.OAuth2.Core.Client (
   allowsGrant,
   isPublic,
  )
+import Hx.OAuth2.Core.Detail (AuthorizationDetails, noDetails)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error (
   ErrorCode (..),
@@ -123,6 +124,7 @@ exchange vault lifetimes client binding request = do
                 , grantSubject = Just (codeSubject code)
                 , grantScope = codeScope code
                 , grantResources = codeResources code
+                , grantDetails = codeDetails code
                 , grantRenewable = allowsGrant RefreshTokenGrantType client
                 , grantConfirmation = binding
                 }
@@ -166,6 +168,7 @@ renew vault lifetimes client request = do
                 , grantSubject = Just (refreshSubject held)
                 , grantScope = asked
                 , grantResources = refreshResources held
+                , grantDetails = noDetails
                 , grantRenewable = True
                 , grantConfirmation = Nothing
                 }
@@ -185,6 +188,7 @@ data Grant = Grant
   , grantSubject :: Maybe Subject
   , grantScope :: Scopes
   , grantResources :: [ResourceIndicator]
+  , grantDetails :: AuthorizationDetails
   , grantRenewable :: Bool
   , grantConfirmation :: Maybe Text
   }
@@ -216,6 +220,7 @@ grantDirectly vault lifetimes client request
             , grantSubject = Nothing
             , grantScope = asked
             , grantResources = directResources request
+            , grantDetails = noDetails
             , grantRenewable = False
             , grantConfirmation = Nothing
             }
@@ -248,6 +253,7 @@ issue vault lifetimes current grant = do
         , claimExpiry = expiresAt current (accessTokenTtl lifetimes)
         , claimIdentifier = Jti identifier
         , claimConfirmation = grantConfirmation grant
+        , claimDetails = grantDetails grant
         }
   secret <- either (const freshSecret) pure minted
   let digest = fingerprintOf secret
@@ -260,6 +266,7 @@ issue vault lifetimes current grant = do
       , tokenSubject = grantSubject grant
       , tokenScope = grantScope grant
       , tokenResources = grantResources grant
+      , tokenDetails = grantDetails grant
       , tokenConfirmation = grantConfirmation grant
       , tokenExpiry = expiresAt current (accessTokenTtl lifetimes)
       }

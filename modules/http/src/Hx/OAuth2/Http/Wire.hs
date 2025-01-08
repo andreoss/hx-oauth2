@@ -21,7 +21,7 @@ import Data.Aeson (
   (.=),
  )
 import Data.Aeson.Key (fromText)
-import Data.Aeson.Types (Pair)
+import Data.Aeson.Types (Pair, Value)
 import Data.Maybe (catMaybes, fromMaybe)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Error (OAuthError (..), errorCodeText)
@@ -103,6 +103,7 @@ data IntrospectionResponse = IntrospectionResponse
   , introspectedTokenType :: Maybe Text
   , introspectedIssuer :: Maybe Text
   , introspectedAudience :: [Text]
+  , introspectedDetails :: Maybe Value
   }
   deriving stock (Eq, Show)
 
@@ -119,6 +120,7 @@ instance ToJSON IntrospectionResponse where
         <> [ "aud" .= introspectedAudience r
            | not (null (introspectedAudience r))
            ]
+        <> optional' "authorization_details" (introspectedDetails r)
 
 instance FromJSON IntrospectionResponse where
   parseJSON = withObject "IntrospectionResponse" $ \o ->
@@ -131,6 +133,7 @@ instance FromJSON IntrospectionResponse where
       <*> o .:? "token_type"
       <*> o .:? "iss"
       <*> (fromMaybe [] <$> o .:? "aud")
+      <*> o .:? "authorization_details"
 
 data Metadata = Metadata
   { metadataIssuer :: Text

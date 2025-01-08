@@ -107,6 +107,7 @@ authorize clients codes consent lifetimes subject request = do
         , codeScope = agreed
         , codeChallenge = requestedChallenge request
         , codeResources = requestedResources request
+        , codeDetails = requestedDetails request
         , codeExpiry = expiresAt current (authorizationCodeTtl lifetimes)
         }
     pure

@@ -18,6 +18,7 @@ module Hx.OAuth2.Store.Ports (
 
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client)
+import Hx.OAuth2.Core.Detail (AuthorizationDetails)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant, Seconds)
 import Hx.OAuth2.Core.Types (
@@ -45,6 +46,7 @@ data StoredCode = StoredCode
   , codeScope :: Scopes
   , codeChallenge :: CodeChallenge
   , codeResources :: [ResourceIndicator]
+  , codeDetails :: AuthorizationDetails
   , codeExpiry :: Instant
   }
   deriving stock (Eq, Show)
@@ -68,6 +70,7 @@ data StoredToken = StoredToken
   , tokenSubject :: Maybe Subject
   , tokenScope :: Scopes
   , tokenResources :: [ResourceIndicator]
+  , tokenDetails :: AuthorizationDetails
   , tokenConfirmation :: Maybe Text
   , tokenExpiry :: Instant
   }

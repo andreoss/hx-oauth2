@@ -8,6 +8,7 @@ module Hx.OAuth2.Server.Inspect (
 import Control.Monad (forM_)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Detail (AuthorizationDetails, noDetails)
 import Hx.OAuth2.Core.Error (
   ErrorCode (InvalidGrant),
   OAuthError,
@@ -37,13 +38,15 @@ data Inspection = Inspection
   , inspectedSubject :: Maybe Subject
   , inspectedScope :: Maybe Scopes
   , inspectedResources :: [ResourceIndicator]
+  , inspectedDetails :: AuthorizationDetails
   , inspectedExpiry :: Maybe Instant
   , inspectedKind :: Maybe Text
   }
   deriving stock (Eq, Show)
 
 inactive :: Inspection
-inactive = Inspection False Nothing Nothing Nothing [] Nothing Nothing
+inactive =
+  Inspection False Nothing Nothing Nothing [] noDetails Nothing Nothing
 
 introspect
   :: (MonadClock m)
@@ -64,6 +67,7 @@ introspect vault client presentation = do
               , inspectedSubject = tokenSubject held
               , inspectedScope = Just (tokenScope held)
               , inspectedResources = tokenResources held
+              , inspectedDetails = tokenDetails held
               , inspectedExpiry = Just (tokenExpiry held)
               , inspectedKind = Just "Bearer"
               }
@@ -78,6 +82,7 @@ introspect vault client presentation = do
                 , inspectedSubject = Just (refreshSubject held)
                 , inspectedScope = Just (refreshScope held)
                 , inspectedResources = refreshResources held
+                , inspectedDetails = noDetails
                 , inspectedExpiry = Just (refreshExpiry held)
                 , inspectedKind = Just "refresh_token"
                 }

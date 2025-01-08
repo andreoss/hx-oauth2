@@ -1,5 +1,6 @@
 module Main (main) where
 
+import Hx.OAuth2.Core.DetailTest qualified as DetailTest
 import Hx.OAuth2.Core.ErrorTest qualified as ErrorTest
 import Hx.OAuth2.Core.RedirectTest qualified as RedirectTest
 import Hx.OAuth2.Core.RequestTest qualified as RequestTest
@@ -21,5 +22,6 @@ main =
         , TimeTest.tests
         , RedirectTest.tests
         , RequestTest.tests
+        , DetailTest.tests
         ]
     )

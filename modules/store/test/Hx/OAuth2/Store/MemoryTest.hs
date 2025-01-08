@@ -6,6 +6,7 @@ import Hx.OAuth2.Core.Client (
   Client (..),
   GrantType (..),
  )
+import Hx.OAuth2.Core.Detail (noDetails)
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
 import Hx.OAuth2.Core.Types (ClientId (..), Fingerprint (..))
@@ -40,6 +41,7 @@ storedCode expiry =
     , codeScope = Scope.fromList ["read"]
     , codeChallenge = "challenge"
     , codeResources = []
+    , codeDetails = noDetails
     , codeExpiry = expiry
     }
 
@@ -51,6 +53,7 @@ storedToken expiry =
     , tokenSubject = Just "alice"
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []
+    , tokenDetails = noDetails
     , tokenConfirmation = Nothing
     , tokenExpiry = expiry
     }

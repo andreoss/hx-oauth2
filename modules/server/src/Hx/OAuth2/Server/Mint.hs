@@ -8,6 +8,11 @@ module Hx.OAuth2.Server.Mint (
 
 import Data.Aeson (Value, object, (.=))
 import Data.Text (Text)
+import Hx.OAuth2.Core.Detail (
+  AuthorizationDetails,
+  detailsList,
+  detailsValue,
+ )
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Scope qualified as Scope
@@ -34,6 +39,7 @@ data Claims = Claims
   , claimExpiry :: Instant
   , claimIdentifier :: Jti
   , claimConfirmation :: Maybe Text
+  , claimDetails :: AuthorizationDetails
   }
   deriving stock (Eq, Show)
 
@@ -65,6 +71,9 @@ claimsOf claims =
            ]
         <> [ "cnf" .= object ["jkt" .= bound]
            | Just bound <- [claimConfirmation claims]
+           ]
+        <> [ "authorization_details" .= detailsValue (claimDetails claims)
+           | not (null (detailsList (claimDetails claims)))
            ]
     )
  where

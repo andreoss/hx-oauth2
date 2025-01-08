@@ -5,6 +5,7 @@ module Hx.OAuth2.Server.Trade (
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
+import Hx.OAuth2.Core.Detail (noDetails)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error (
   ErrorCode (..),
@@ -67,6 +68,7 @@ trade vault lifetimes client request = do
                     , grantActor = fmap tokenClient (join' actor)
                     , grantSubject = tokenSubject held
                     , grantScope = asked held
+                    , grantDetails = noDetails
                     , grantResources =
                         if null targets then tokenResources held else targets
                     , grantRenewable = False

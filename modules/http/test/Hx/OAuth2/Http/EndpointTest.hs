@@ -278,6 +278,9 @@ tests =
       , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
       , testGroup "health" [answersAboutItsHealth key, carriesTheCorrelation key]
       , testGroup "resource" [describesTheResource key]
+      , testGroup
+          "details"
+          [carriesAuthorizationDetails key, refusesMalformedDetails key]
       , testGroup "limit" [refusesTheOverEager key]
       , testGroup
           "profile"
@@ -1023,3 +1026,39 @@ putJson manager path port document extra = do
               : [(CI.mk (TE.encodeUtf8 k), TE.encodeUtf8 v) | (k, v) <- extra]
         }
       manager
+
+carriesAuthorizationDetails :: IO SigningKey -> TestTree
+carriesAuthorizationDetails key =
+  testCase "details asked for are bound and carried" $
+    withServer key $ \manager port -> do
+      granted <- authorize manager port ("&authorization_details=" <> asked)
+      case parameter "code" granted of
+        Nothing -> assertFailure "the answer carried no code"
+        Just code -> do
+          answer <- token manager port "s3cret" (exchangeFields code)
+          case decode (answerBody answer) of
+            Nothing -> assertFailure "the token answer did not decode"
+            Just issued -> do
+              let bound =
+                    partsOf (responseAccessToken issued)
+                      >>= member "authorization_details" . snd
+              seen <-
+                post
+                  manager
+                  "/introspect"
+                  port
+                  "s3cret"
+                  [("token", responseAccessToken issued)]
+              ( void bound
+                , fmap (void . introspectedDetails) (decode (answerBody seen))
+                )
+                @?= (Just (), Just (Just ()))
+ where
+  asked = "%5B%7B%22type%22%3A%22payment%22%7D%5D"
+
+refusesMalformedDetails :: IO SigningKey -> TestTree
+refusesMalformedDetails key = testCase "details that are not a list are refused" $
+  withServer key $ \manager port -> do
+    answer <- authorize manager port "&authorization_details=%7B%7D"
+    (answerStatus answer, fmap responseError (decode (answerBody answer)))
+      @?= (400, Just "invalid_authorization_details")

@@ -21,6 +21,7 @@ import Hx.OAuth2.Core.Client (
   grantTypeText,
   lifetimesFor,
  )
+import Hx.OAuth2.Core.Detail (detailsList, detailsValue)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error (
   ErrorCode (
@@ -528,6 +529,10 @@ inspectionOf (Issuer name) seen =
         if inspectedActive seen then Just name else Nothing
     , introspectedAudience =
         [r | ResourceIndicator r <- inspectedResources seen]
+    , introspectedDetails =
+        if null (detailsList (inspectedDetails seen))
+          then Nothing
+          else Just (detailsValue (inspectedDetails seen))
     }
  where
   secondsOf (Instant t) = truncate t

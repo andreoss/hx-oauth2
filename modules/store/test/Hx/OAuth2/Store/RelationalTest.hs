@@ -9,6 +9,7 @@ import Hx.OAuth2.Core.Client (
   Client (..),
   GrantType (..),
  )
+import Hx.OAuth2.Core.Detail (noDetails)
 import Hx.OAuth2.Core.Redirect (parseRedirect)
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Time (Instant (..))
@@ -52,6 +53,7 @@ storedCode expiry =
     , codeScope = Scope.fromList ["read"]
     , codeChallenge = "challenge"
     , codeResources = []
+    , codeDetails = noDetails
     , codeExpiry = expiry
     }
 
@@ -63,6 +65,7 @@ storedToken expiry =
     , tokenSubject = Just "alice"
     , tokenScope = Scope.fromList ["read"]
     , tokenResources = []
+    , tokenDetails = noDetails
     , tokenConfirmation = Nothing
     , tokenExpiry = expiry
     }
@@ -116,13 +119,13 @@ appliesMigrations :: TestTree
 appliesMigrations = testCase "the schema reaches its version" $
   withSchema $ \schema -> do
     version <- schemaVersion schema
-    version @?= 1
+    version @?= 2
 
 appliesThemOnce :: TestTree
 appliesThemOnce = testCase "applying again changes nothing" $
   withSchema $ \schema -> do
     again <- migrate schema
-    again @?= 1
+    again @?= 2
 
 keepsAClient :: TestTree
 keepsAClient = testCase "a client is read back as it was written" $
