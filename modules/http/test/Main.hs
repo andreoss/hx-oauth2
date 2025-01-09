@@ -1,7 +1,8 @@
 module Main (main) where
 
 import Hx.OAuth2.Http.EndpointTest qualified as EndpointTest
-import Test.Tasty (defaultMain)
+import Hx.OAuth2.Http.WireTest qualified as WireTest
+import Test.Tasty (defaultMain, testGroup)
 
 main :: IO ()
-main = defaultMain EndpointTest.tests
+main = defaultMain (testGroup "http" [WireTest.tests, EndpointTest.tests])

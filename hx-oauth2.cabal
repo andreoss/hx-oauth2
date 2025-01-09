@@ -292,7 +292,10 @@ test-suite http-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: modules/http/test
   main-is:        Main.hs
-  other-modules:  Hx.OAuth2.Http.EndpointTest
+  other-modules:
+    Hx.OAuth2.Http.EndpointTest
+    Hx.OAuth2.Http.WireTest
+
   build-depends:
     , aeson
     , base

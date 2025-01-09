@@ -1,17 +1,20 @@
 module Main (main) where
 
+import Data.Either (fromRight)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Hx.OAuth2.Client.Endpoints (endpointsUnder)
+import Hx.OAuth2.Client.Endpoints (Endpoints (..), endpointsUnder)
 import Hx.OAuth2.Client.Http (
   Failure,
   Session (..),
   exchangeCode,
   grantDirectly,
+  introspectToken,
   newSession,
   renewToken,
+  revokeToken,
  )
 import Hx.OAuth2.Client.Request (
   AuthStyle (..),
@@ -27,7 +30,7 @@ import Hx.OAuth2.Core.Types (
   RefreshToken (..),
   StateValue (..),
  )
-import Hx.OAuth2.Http.Wire (TokenResponse (..))
+import Hx.OAuth2.Http.Wire (IntrospectionResponse (..), TokenResponse (..))
 import Network.HTTP.Client (
   Request (..),
   Response (..),
@@ -44,34 +47,51 @@ import System.IO (hPutStrLn, stderr)
 verifier :: CodeVerifier
 verifier = CodeVerifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
-registration :: Registration
-registration =
-  Registration
-    { registeredClient = ClientId "web"
-    , registeredSecret = Just (ClientSecret "s3cret")
-    , registeredRedirect = Just "https://client.example/cb"
-    , registeredScopes = Scope.fromList ["read"]
-    , registeredStyle = InBody
-    , registeredResources = []
-    }
+setting :: String -> Text -> IO Text
+setting name fallback =
+  T.pack . fromMaybe (T.unpack fallback) <$> lookupEnv name
+
+registrationOf :: Text -> IO Registration
+registrationOf style = do
+  identifier <- setting "REFERENCE_CLIENT_ID" "web"
+  secret <- setting "REFERENCE_CLIENT_SECRET" "s3cret"
+  endpoint <- setting "REFERENCE_REDIRECT_URI" "https://client.example/cb"
+  asked <- setting "REFERENCE_SCOPE" "read"
+  pure
+    Registration
+      { registeredClient = ClientId identifier
+      , registeredSecret = Just (ClientSecret secret)
+      , registeredRedirect = Just endpoint
+      , registeredScopes = fromRight Scope.empty (Scope.parseScopes asked)
+      , registeredStyle = if style == "header" then InHeader else InBody
+      , registeredResources = []
+      }
 
 main :: IO ()
 main = do
-  base <-
-    T.pack . fromMaybe "http://127.0.0.1:19096" <$> lookupEnv "REFERENCE_BASE"
+  base <- setting "REFERENCE_BASE" "http://127.0.0.1:19096"
+  authorizePath <- setting "REFERENCE_AUTHORIZE_PATH" "/authorize"
+  tokenPath <- setting "REFERENCE_TOKEN_PATH" "/token"
+  inspectPath <- lookupEnv "REFERENCE_INTROSPECT_PATH"
+  revokePath <- lookupEnv "REFERENCE_REVOKE_PATH"
+  style <- setting "REFERENCE_AUTH_STYLE" "body"
+  registration <- registrationOf style
   manager <- newManager defaultManagerSettings
-  let session = newSession manager registration (endpointsUnder base)
+  let endpoints =
+        (endpointsUnder base)
+          { endpointAuthorization = base <> authorizePath
+          , endpointToken = base <> tokenPath
+          , endpointIntrospection = fmap ((base <>) . T.pack) inspectPath
+          , endpointRevocation = fmap ((base <>) . T.pack) revokePath
+          }
+      session = newSession manager registration endpoints
 
-  code <- authorizationCode session
+  code <- authorizationCode registration session
   report "authorization code received"
 
   issued <- exchangeCode session code verifier
   token <- expect "exchange" issued
   report "token issued"
-
-  replayed <- exchangeCode session code verifier
-  refuse "replay" replayed
-  report "replayed code refused"
 
   case responseRefreshToken token of
     Nothing -> report "the server offered no renewal"
@@ -81,15 +101,45 @@ main = do
       if responseAccessToken next == responseAccessToken token
         then fail' "renewal" "the token was not replaced"
         else report "grant renewed"
+      spent <- renewToken session (RefreshToken renewal)
+      refuse "rotation" spent
+      report "spent renewal refused"
+
+  replayed <- exchangeCode session code verifier
+  refuse "replay" replayed
+  report "replayed code refused"
 
   direct <- grantDirectly session
-  _ <- expect "client credentials" direct
+  own <- expect "client credentials" direct
   report "client credentials granted"
+
+  case endpointIntrospection (sessionEndpoints session) of
+    Nothing -> report "the server offers no inspection"
+    Just _ -> do
+      seen <- introspectToken session (responseAccessToken own)
+      answer <- expect "inspection" seen
+      if introspectedActive answer
+        then report "inspection says it is active"
+        else fail' "inspection" "a fresh token was called inactive"
+
+  case endpointRevocation (sessionEndpoints session) of
+    Nothing -> report "the server offers no withdrawal"
+    Just _ -> do
+      withdrawn <- revokeToken session (responseAccessToken own)
+      _ <- expect "withdrawal" withdrawn
+      case endpointIntrospection (sessionEndpoints session) of
+        Nothing -> report "token withdrawn"
+        Just _ -> do
+          after <- introspectToken session (responseAccessToken own)
+          seen <- expect "inspection after withdrawal" after
+          if introspectedActive seen
+            then fail' "withdrawal" "a withdrawn token is still active"
+            else report "withdrawn token is inactive"
 
   putStrLn "interop: every flow agreed"
 
-authorizationCode :: Session -> IO AuthorizationCode
-authorizationCode session =
+authorizationCode :: Registration -> Session -> IO AuthorizationCode
+authorizationCode registration session =
   case authorizationUrl
     registration
     (sessionEndpoints session)

@@ -13,19 +13,24 @@ module Hx.OAuth2.Http.Wire (
 
 import Data.Aeson (
   FromJSON (..),
+  Object,
   ToJSON (..),
+  Value (..),
   object,
   withObject,
   (.:),
   (.:?),
   (.=),
  )
-import Data.Aeson.Key (fromText)
-import Data.Aeson.Types (Pair, Value)
+import Data.Aeson.Key (Key, fromText)
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Aeson.Types (Pair, Parser)
 import Data.Maybe (catMaybes, fromMaybe)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Hx.OAuth2.Core.Error (OAuthError (..), errorCodeText)
 import Hx.OAuth2.Core.Types (StateValue (..))
+import Text.Read (readMaybe)
 
 data TokenResponse = TokenResponse
   { responseAccessToken :: Text
@@ -53,7 +58,7 @@ instance FromJSON TokenResponse where
     TokenResponse
       <$> o .: "access_token"
       <*> o .: "token_type"
-      <*> o .: "expires_in"
+      <*> (fromMaybe 0 <$> lenientNumber o "expires_in")
       <*> o .:? "refresh_token"
       <*> o .:? "issued_token_type"
       <*> o .:? "scope"
@@ -125,11 +130,11 @@ instance ToJSON IntrospectionResponse where
 instance FromJSON IntrospectionResponse where
   parseJSON = withObject "IntrospectionResponse" $ \o ->
     IntrospectionResponse
-      <$> o .: "active"
+      <$> lenientFlag o "active"
       <*> o .:? "scope"
       <*> o .:? "client_id"
       <*> o .:? "sub"
-      <*> o .:? "exp"
+      <*> lenientNumber o "exp"
       <*> o .:? "token_type"
       <*> o .:? "iss"
       <*> (fromMaybe [] <$> o .:? "aud")
@@ -217,9 +222,9 @@ instance FromJSON DeviceResponse where
       <$> o .: "device_code"
       <*> o .: "user_code"
       <*> o .: "verification_uri"
-      <*> o .: "verification_uri_complete"
-      <*> o .: "expires_in"
-      <*> o .: "interval"
+      <*> (fromMaybe "" <$> o .:? "verification_uri_complete")
+      <*> (fromMaybe 0 <$> lenientNumber o "expires_in")
+      <*> (fromMaybe 5 <$> lenientNumber o "interval")
 
 data RegistrationResponse = RegistrationResponse
   { registeredClientId :: Text
@@ -273,7 +278,9 @@ instance ToJSON PushedResponse where
 
 instance FromJSON PushedResponse where
   parseJSON = withObject "PushedResponse" $ \o ->
-    PushedResponse <$> o .: "request_uri" <*> o .: "expires_in"
+    PushedResponse
+      <$> o .: "request_uri"
+      <*> (fromMaybe 0 <$> lenientNumber o "expires_in")
 
 data HealthResponse = HealthResponse
   { healthReady :: Bool
@@ -318,3 +325,17 @@ instance FromJSON ResourceMetadata where
       <*> o .: "authorization_servers"
       <*> o .: "scopes_supported"
       <*> o .: "bearer_methods_supported"
+
+lenientNumber :: Object -> Key -> Parser (Maybe Int)
+lenientNumber members name = case KeyMap.lookup name members of
+  Nothing -> pure Nothing
+  Just (Number value) -> pure (Just (truncate value))
+  Just (String value) -> pure (readMaybe (T.unpack value))
+  Just _ -> pure Nothing
+
+lenientFlag :: Object -> Key -> Parser Bool
+lenientFlag members name = case KeyMap.lookup name members of
+  Just (Bool value) -> pure value
+  Just (String "true") -> pure True
+  Just (String "false") -> pure False
+  _ -> pure False
