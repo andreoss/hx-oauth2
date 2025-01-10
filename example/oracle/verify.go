@@ -38,12 +38,28 @@ type header struct {
 type claims struct {
 	Issuer   string   `json:"iss"`
 	Subject  string   `json:"sub"`
-	Audience []string `json:"aud"`
+	Audience audience `json:"aud"`
 	ClientID string   `json:"client_id"`
 	Expiry   int64    `json:"exp"`
 	IssuedAt int64    `json:"iat"`
 	Identity string   `json:"jti"`
 	Scope    string   `json:"scope"`
+}
+
+type audience []string
+
+func (a *audience) UnmarshalJSON(raw []byte) error {
+	var one string
+	if err := json.Unmarshal(raw, &one); err == nil {
+		*a = audience{one}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(raw, &many); err != nil {
+		return err
+	}
+	*a = audience(many)
+	return nil
 }
 
 func verifyToken(base, token string) error {

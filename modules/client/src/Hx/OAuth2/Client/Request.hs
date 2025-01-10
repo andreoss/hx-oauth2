@@ -16,9 +16,10 @@ module Hx.OAuth2.Client.Request (
 import Data.ByteString (ByteString)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Client.Endpoints (Endpoints (..))
-import Hx.OAuth2.Core.Redirect (appendQuery, parseRedirect)
+import Hx.OAuth2.Core.Redirect (appendQueryTo)
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Scope qualified as Scope
 import Hx.OAuth2.Core.Types (
@@ -61,13 +62,11 @@ authorizationUrl
   -> CodeVerifier
   -> StateValue
   -> Either Text Text
-authorizationUrl registration endpoints verifier (StateValue state) = do
-  target <- parsed (endpointAuthorization endpoints)
-  pure (appendQuery target parameters)
+authorizationUrl registration endpoints verifier (StateValue state) =
+  if T.null (endpointAuthorization endpoints)
+    then Left "the authorization endpoint is not usable"
+    else Right (appendQueryTo (endpointAuthorization endpoints) parameters)
  where
-  parsed raw = case parseRedirect raw of
-    Left _ -> Left "the authorization endpoint is not usable"
-    Right value -> Right value
   challenge = case challengeOf verifier of CodeChallenge c -> c
   parameters =
     [ ("response_type", "code")

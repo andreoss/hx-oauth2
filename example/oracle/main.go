@@ -63,16 +63,6 @@ func main() {
 	}
 	report("token verified under the published keys")
 
-	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(verifier)); err == nil {
-		fail("replay", fmt.Errorf("a spent code was accepted"))
-	}
-	report("replayed code refused")
-
-	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(oauth2.GenerateVerifier())); err == nil {
-		fail("verifier", fmt.Errorf("a wrong verifier was accepted"))
-	}
-	report("wrong verifier refused")
-
 	if token.RefreshToken == "" {
 		fail("renewal", fmt.Errorf("no refresh token"))
 	}
@@ -93,6 +83,16 @@ func main() {
 		fail("renewal", fmt.Errorf("a spent renewal was accepted"))
 	}
 	report("spent renewal refused")
+
+	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(verifier)); err == nil {
+		fail("replay", fmt.Errorf("a spent code was accepted"))
+	}
+	report("replayed code refused")
+
+	if _, err := config.Exchange(context.Background(), code, oauth2.VerifierOption(oauth2.GenerateVerifier())); err == nil {
+		fail("verifier", fmt.Errorf("a wrong verifier was accepted"))
+	}
+	report("wrong verifier refused")
 
 	direct := clientcredentials.Config{
 		ClientID:     config.ClientID,

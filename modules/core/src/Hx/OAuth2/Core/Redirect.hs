@@ -8,6 +8,7 @@ module Hx.OAuth2.Core.Redirect (
   matchesRegistered,
   selectRedirect,
   appendQuery,
+  appendQueryTo,
 ) where
 
 import Data.List (find, intercalate)
@@ -101,11 +102,14 @@ selectRedirect registered requested =
     (_ : _, Nothing) -> Left RedirectRequired
 
 appendQuery :: ValidRedirect -> [(Text, Text)] -> Text
-appendQuery redirect params = case params of
+appendQuery redirect =
+  appendQueryTo (case redirectValue redirect of RedirectUri t -> t)
+
+appendQueryTo :: Text -> [(Text, Text)] -> Text
+appendQueryTo raw params = case params of
   [] -> raw
   _ -> raw <> separator <> rendered
  where
-  raw = case redirectValue redirect of RedirectUri t -> t
   separator = if T.any (== '?') raw then "&" else "?"
   rendered = T.pack (intercalate "&" (map pair params))
   pair (k, v) = escape k <> "=" <> escape v
