@@ -183,6 +183,7 @@ described =
     , metadataAuthMethods = ["client_secret_basic"]
     , metadataChallengeMethods = ["S256"]
     , metadataScopes = []
+    , metadataIssuerParameter = True
     }
 
 assumesThePlainShape :: TestTree

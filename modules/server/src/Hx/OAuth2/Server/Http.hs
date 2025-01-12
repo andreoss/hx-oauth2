@@ -560,6 +560,7 @@ describedBy (Issuer name) offered =
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]
     , metadataChallengeMethods = ["S256"]
     , metadataScopes = [shown | Scope shown <- Scope.toList offered]
+    , metadataIssuerParameter = True
     }
 
 deviceHandler

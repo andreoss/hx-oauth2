@@ -281,6 +281,7 @@ tests =
           [ describesItself key
           , describesOnlyWhatItServes key
           , describesTheScopesItHonours key
+          , describesTheIssuerItNames key
           ]
       , testGroup "health" [answersAboutItsHealth key, carriesTheCorrelation key]
       , testGroup "resource" [describesTheResource key]
@@ -492,6 +493,10 @@ describesItself key = testCase "the server describes itself" $
 describesTheScopesItHonours :: IO SigningKey -> TestTree
 describesTheScopesItHonours = documented $ \document ->
   fmap metadataScopes document @?= Just ["read", "write"]
+
+describesTheIssuerItNames :: IO SigningKey -> TestTree
+describesTheIssuerItNames = documented $ \document ->
+  fmap metadataIssuerParameter document @?= Just True
 
 describesOnlyWhatItServes :: IO SigningKey -> TestTree
 describesOnlyWhatItServes key = testCase "what is described is what is served" $

@@ -159,6 +159,7 @@ data Metadata = Metadata
   , metadataAuthMethods :: [Text]
   , metadataChallengeMethods :: [Text]
   , metadataScopes :: [Text]
+  , metadataIssuerParameter :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -178,6 +179,8 @@ instance ToJSON Metadata where
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
       , "code_challenge_methods_supported" .= metadataChallengeMethods m
+      , "authorization_response_iss_parameter_supported"
+          .= metadataIssuerParameter m
       ]
         <> listed "scopes_supported" (metadataScopes m)
 
@@ -198,6 +201,7 @@ instance FromJSON Metadata where
       <*> o .: "token_endpoint_auth_methods_supported"
       <*> o .: "code_challenge_methods_supported"
       <*> o .:? "scopes_supported" .!= []
+      <*> o .:? "authorization_response_iss_parameter_supported" .!= False
 
 data DeviceResponse = DeviceResponse
   { deviceResponseCode :: Text
