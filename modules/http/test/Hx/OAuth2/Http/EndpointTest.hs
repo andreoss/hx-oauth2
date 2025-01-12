@@ -147,6 +147,7 @@ environment key = do
       , environmentMeter = uncounted
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
+      , environmentScopes = Scope.fromList ["read", "write"]
       }
 
 withServer :: IO SigningKey -> (Manager -> Port -> IO a) -> IO a
@@ -275,7 +276,12 @@ tests =
           "direct"
           [grantsToTheClientItself key, refusesAWiderDirectScope key]
       , testGroup "lifecycle" [looksIntoItsOwnToken key, withdrawsItsOwnToken key]
-      , testGroup "metadata" [describesItself key, describesOnlyWhatItServes key]
+      , testGroup
+          "metadata"
+          [ describesItself key
+          , describesOnlyWhatItServes key
+          , describesTheScopesItHonours key
+          ]
       , testGroup "health" [answersAboutItsHealth key, carriesTheCorrelation key]
       , testGroup "resource" [describesTheResource key]
       , testGroup
@@ -454,6 +460,18 @@ withdrawsItsOwnToken key = testCase "a withdrawn token stops being active" $
       )
       @?= (200, Just False)
 
+documented :: (Maybe Metadata -> IO ()) -> IO SigningKey -> TestTree
+documented judge key = testCase "the server describes itself" $
+  withServer key $ \manager port -> do
+    request <-
+      parseRequest
+        ( "http://127.0.0.1:"
+            <> show port
+            <> "/.well-known/oauth-authorization-server"
+        )
+    answer <- answerOf <$> httpLbs request manager
+    judge (decode (answerBody answer))
+
 describesItself :: IO SigningKey -> TestTree
 describesItself key = testCase "the server describes itself" $
   withServer key $ \manager port -> do
@@ -470,6 +488,10 @@ describesItself key = testCase "the server describes itself" $
       , fmap metadataChallengeMethods document
       )
       @?= (200, Just "http://127.0.0.1", Just ["S256"])
+
+describesTheScopesItHonours :: IO SigningKey -> TestTree
+describesTheScopesItHonours = documented $ \document ->
+  fmap metadataScopes document @?= Just ["read", "write"]
 
 describesOnlyWhatItServes :: IO SigningKey -> TestTree
 describesOnlyWhatItServes key = testCase "what is described is what is served" $

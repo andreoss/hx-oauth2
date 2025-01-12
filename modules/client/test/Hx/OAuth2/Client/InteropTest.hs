@@ -155,6 +155,7 @@ served key port = do
       , environmentMeter = uncounted
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuerAt port
+      , environmentScopes = Scope.fromList ["read", "write"]
       }
 
 issuerAt :: Port -> Issuer

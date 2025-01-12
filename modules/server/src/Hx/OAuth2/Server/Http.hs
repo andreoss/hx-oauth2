@@ -68,6 +68,7 @@ import Hx.OAuth2.Core.Types (
   Issuer (..),
   RedirectUri (..),
   ResourceIndicator (..),
+  Scope (..),
   Sensitive (..),
   StateValue (..),
   Subject (..),
@@ -174,6 +175,7 @@ data Environment m = Environment
   , environmentProofs :: ReplayCache m
   , environmentPushed :: RequestStore m
   , environmentIssuer :: Issuer
+  , environmentScopes :: Scope.Scopes
   }
 
 type Serving m =
@@ -462,7 +464,11 @@ revokeHandler environment header params = do
 
 metadataHandler :: (Serving m) => Environment m -> m Described
 metadataHandler environment =
-  pure (addHeader "public, max-age=3600" (describedBy issuer))
+  pure
+    ( addHeader
+        "public, max-age=3600"
+        (describedBy issuer (environmentScopes environment))
+    )
  where
   issuer = environmentIssuer environment
 
@@ -537,8 +543,8 @@ inspectionOf (Issuer name) seen =
  where
   secondsOf (Instant t) = truncate t
 
-describedBy :: Issuer -> Metadata
-describedBy (Issuer name) =
+describedBy :: Issuer -> Scope.Scopes -> Metadata
+describedBy (Issuer name) offered =
   Metadata
     { metadataIssuer = name
     , metadataAuthorizationEndpoint = name <> "/authorize"
@@ -553,7 +559,7 @@ describedBy (Issuer name) =
     , metadataGrantTypes = map grantTypeText [minBound .. maxBound]
     , metadataAuthMethods = map authMethodText [minBound .. maxBound]
     , metadataChallengeMethods = ["S256"]
-    , metadataScopes = []
+    , metadataScopes = [shown | Scope shown <- Scope.toList offered]
     }
 
 deviceHandler

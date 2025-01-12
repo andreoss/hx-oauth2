@@ -132,6 +132,7 @@ seeded issuer identifier credential endpoint = do
       , environmentMeter = uncounted
       , environmentKeys = keys
       , environmentIssuer = issuer
+      , environmentScopes = Scope.fromList ["read", "write"]
       }
  where
   device =

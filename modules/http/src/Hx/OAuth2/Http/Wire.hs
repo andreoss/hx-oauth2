@@ -18,6 +18,7 @@ import Data.Aeson (
   Value (..),
   object,
   withObject,
+  (.!=),
   (.:),
   (.:?),
   (.=),
@@ -90,6 +91,9 @@ instance FromJSON ErrorResponse where
 optional' :: (ToJSON a) => Text -> Maybe a -> [Pair]
 optional' name value = catMaybes [fmap (fromText name .=) value]
 
+listed :: (ToJSON a) => Text -> [a] -> [Pair]
+listed name values = optional' name (if null values then Nothing else Just values)
+
 errorResponseOf :: OAuthError -> ErrorResponse
 errorResponseOf e =
   ErrorResponse
@@ -160,7 +164,7 @@ data Metadata = Metadata
 
 instance ToJSON Metadata where
   toJSON m =
-    object
+    object $
       [ "issuer" .= metadataIssuer m
       , "authorization_endpoint" .= metadataAuthorizationEndpoint m
       , "token_endpoint" .= metadataTokenEndpoint m
@@ -174,8 +178,8 @@ instance ToJSON Metadata where
       , "grant_types_supported" .= metadataGrantTypes m
       , "token_endpoint_auth_methods_supported" .= metadataAuthMethods m
       , "code_challenge_methods_supported" .= metadataChallengeMethods m
-      , "scopes_supported" .= metadataScopes m
       ]
+        <> listed "scopes_supported" (metadataScopes m)
 
 instance FromJSON Metadata where
   parseJSON = withObject "Metadata" $ \o ->
@@ -193,7 +197,7 @@ instance FromJSON Metadata where
       <*> o .: "grant_types_supported"
       <*> o .: "token_endpoint_auth_methods_supported"
       <*> o .: "code_challenge_methods_supported"
-      <*> o .: "scopes_supported"
+      <*> o .:? "scopes_supported" .!= []
 
 data DeviceResponse = DeviceResponse
   { deviceResponseCode :: Text
