@@ -2,12 +2,14 @@ module Hx.OAuth2.Server.Device (
   Began (..),
   begin,
   poll,
+  userCodeLetter,
 ) where
 
 import Data.ByteString qualified as BS
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Word (Word8)
 import Hx.OAuth2.Core.Client (
   Client (..),
   GrantType (..),
@@ -149,11 +151,28 @@ poll vault devices lifetimes client request = do
 
 userCode :: (MonadEntropy m) => m UserCode
 userCode = do
-  bytes <- entropy 8
-  let shown = T.pack [pick b | b <- BS.unpack bytes]
+  shown <- T.pack <$> drawnLetters userCodeLetters
   pure (UserCode (T.take 4 shown <> "-" <> T.drop 4 shown))
+
+drawnLetters :: (MonadEntropy m) => Int -> m [Char]
+drawnLetters wanted
+  | wanted <= 0 = pure []
+  | otherwise = do
+      kept <- mapMaybe userCodeLetter . BS.unpack <$> entropy wanted
+      (take wanted kept <>) <$> drawnLetters (wanted - length kept)
+
+userCodeLetter :: Word8 -> Maybe Char
+userCodeLetter b
+  | drawn < evenly = Just (T.index alphabet (drawn `mod` T.length alphabet))
+  | otherwise = Nothing
  where
-  pick b = T.index alphabet (fromIntegral b `mod` T.length alphabet)
+  drawn = fromIntegral b
+
+evenly :: Int
+evenly = 256 - (256 `mod` T.length alphabet)
+
+userCodeLetters :: Int
+userCodeLetters = 8
 
 alphabet :: Text
 alphabet = "BCDFGHJKLMNPQRSTVWXZ"

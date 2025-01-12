@@ -1,6 +1,8 @@
 module Hx.OAuth2.Server.DeviceTest (tests) where
 
 import Control.Monad.IO.Class (liftIO)
+import Data.List (group, nub, sort)
+import Data.Maybe (mapMaybe)
 import Data.Text qualified as T
 import Hx.OAuth2.Core.Client (Client (..), GrantType (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
@@ -64,7 +66,16 @@ tests =
     , refusesWhenItRanOut
     , refusesAnotherClient
     , refusesAnUnregisteredGrant
+    , drawsEveryLetterAlike
     ]
+
+drawsEveryLetterAlike :: TestTree
+drawsEveryLetterAlike = testCase "every letter of a user code is drawn alike" $ do
+  let drawn = mapMaybe userCodeLetter [minBound .. maxBound]
+      counts = map length (group (sort drawn))
+  length (nub counts) @?= 1
+  length (nub drawn) @?= 20
+  (256 - length drawn) @?= 256 `mod` 20
 
 showsAUserCode :: TestTree
 showsAUserCode = testCase "the device is given a code to show" $ do
