@@ -1,7 +1,6 @@
 module Hx.OAuth2.Server.InspectTest (tests) where
 
 import Control.Monad.IO.Class (liftIO)
-import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Request (
   AuthorizationCodeRequest (..),
   TokenHint (..),
@@ -148,5 +147,8 @@ acceptsTheUnknown = testCase "withdrawing the unknown is no error" $ do
 
 refusesAnother :: TestTree
 refusesAnother = testCase "another client may not withdraw it" $ do
-  outcome <- holding (\issued vault -> revoke vault codeOnly (presenting issued))
-  fmap errorCode (either Just (const Nothing) outcome) @?= Just InvalidGrant
+  outcome <- holding $ \issued vault -> do
+    asked <- revoke vault codeOnly (presenting issued)
+    seen <- introspect vault confidential (presenting issued)
+    pure (asked, inspectedActive seen)
+  outcome @?= (Right (), True)

@@ -9,12 +9,7 @@ import Control.Monad (forM_)
 import Data.Text (Text)
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Detail (AuthorizationDetails, noDetails)
-import Hx.OAuth2.Core.Error (
-  ErrorCode (InvalidGrant),
-  OAuthError,
-  describe,
-  oauthError,
- )
+import Hx.OAuth2.Core.Error (OAuthError)
 import Hx.OAuth2.Core.Request (TokenPresentation (..))
 import Hx.OAuth2.Core.Scope (Scopes)
 import Hx.OAuth2.Core.Time (Instant (..), MonadClock (..))
@@ -101,23 +96,18 @@ revoke vault client presentation = do
   found <- findToken (vaultTokens vault) fingerprint current
   case found of
     Just held
-      | tokenClient held /= clientIdentifier client -> pure (Left notYours)
+      | tokenClient held /= clientIdentifier client -> untouched
       | otherwise -> Right <$> deleteToken (vaultTokens vault) fingerprint
     Nothing -> do
       renewal <- findRefresh (vaultRefresh vault) fingerprint current
       case renewal of
-        Nothing -> pure (Right ())
+        Nothing -> untouched
         Just held
-          | refreshClient held /= clientIdentifier client ->
-              pure (Left notYours)
+          | refreshClient held /= clientIdentifier client -> untouched
           | otherwise -> do
               tokens <- revokeFamily (vaultRefresh vault) (refreshFamily held)
               forM_ tokens (deleteToken (vaultTokens vault))
               pure (Right ())
  where
   fingerprint = fingerprintOf (presentedToken presentation)
-
-notYours :: OAuthError
-notYours = describe "the token was issued to another client" grant
- where
-  grant = oauthError InvalidGrant
+  untouched = pure (Right ())
