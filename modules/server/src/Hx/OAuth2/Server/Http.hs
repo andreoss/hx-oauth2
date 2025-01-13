@@ -25,7 +25,6 @@ import Hx.OAuth2.Core.Detail (detailsList, detailsValue)
 import Hx.OAuth2.Core.Entropy (MonadEntropy)
 import Hx.OAuth2.Core.Error (
   ErrorCode (
-    AccessDenied,
     InvalidClient,
     InvalidRequest,
     InvalidToken,
@@ -220,37 +219,32 @@ answered environment given =
   case decodeAuthorizationRequest (fromPairs given) of
     Failure faults -> refuse (toOAuthError faults)
     Success request -> do
-      subject <- presentSubject (environmentConsent environment)
-      case subject of
-        Nothing -> refuse (describe "no end user" (oauthError AccessDenied))
-        Just who -> do
-          outcome <-
-            authorize
-              (environmentClients environment)
-              (vaultCodes (environmentVault environment))
-              (environmentConsent environment)
-              (environmentLifetimes environment)
-              who
-              request
-          case outcome of
-            Left (Direct e) -> refuse e
-            Left (ViaRedirect redirect state e) ->
-              redirected
-                ( appendQuery
-                    redirect
-                    ( ("iss", named (environmentIssuer environment))
-                        : faultParams e state
-                    )
+      outcome <-
+        authorize
+          (environmentClients environment)
+          (vaultCodes (environmentVault environment))
+          (environmentConsent environment)
+          (environmentLifetimes environment)
+          request
+      case outcome of
+        Left (Direct e) -> refuse e
+        Left (ViaRedirect redirect state e) ->
+          redirected
+            ( appendQuery
+                redirect
+                ( ("iss", named (environmentIssuer environment))
+                    : faultParams e state
                 )
-            Right granted ->
-              redirected
-                ( appendQuery
-                    (grantedRedirect granted)
-                    ( ("code", reveal (grantedCode granted))
-                        : ("iss", named (environmentIssuer environment))
-                        : stateParam (grantedState granted)
-                    )
+            )
+        Right granted ->
+          redirected
+            ( appendQuery
+                (grantedRedirect granted)
+                ( ("code", reveal (grantedCode granted))
+                    : ("iss", named (environmentIssuer environment))
+                    : stateParam (grantedState granted)
                 )
+            )
 
 tokenHandler
   :: (Serving m)

@@ -38,7 +38,7 @@ run clients request = do
   runFake (Instant 1000) (act store codes)
  where
   act store codes =
-    authorize store codes agreeable defaultLifetimes "alice" request
+    authorize store codes agreeable defaultLifetimes request
       :: Fake (Either Refusal Granted)
 
 refusalOf :: Either Refusal a -> Maybe Refusal
@@ -58,6 +58,7 @@ tests =
     , refusesWiderScopeOnRedirect
     , defaultsToRegisteredScope
     , refusesWhenTheUserRefuses
+    , refusesOnRedirectWhenNobodyIsPresent
     , narrowsToWhatWasAgreed
     , refusesWhenTheContextIsNotReached
     , bindsTheContextThatWasReached
@@ -84,8 +85,8 @@ issuesDistinctCodes = testCase "two grants do not share a code" $ do
   store <- newClientStore [confidential]
   codes <- newCodeStore
   pair <- runFake (Instant 1000) $ do
-    a <- authorize store codes agreeable defaultLifetimes "alice" request
-    b <- authorize store codes agreeable defaultLifetimes "alice" request
+    a <- authorize store codes agreeable defaultLifetimes request
+    b <- authorize store codes agreeable defaultLifetimes request
     pure (codeOf a, codeOf b)
   uncurry (/=) pair @?= True
  where
@@ -129,7 +130,7 @@ defaultsToRegisteredScope = testCase "an absent scope takes the registration" $ 
   granted <-
     runFake
       (Instant 1000)
-      (authorize store codes agreeable defaultLifetimes "alice" request)
+      (authorize store codes agreeable defaultLifetimes request)
   void granted @?= Right ()
  where
   request =
@@ -155,7 +156,7 @@ refusesWhenTheUserRefuses = testCase "a refusal is carried on the redirection" $
   outcome <-
     runFake
       (Instant 1000)
-      (authorize store codes unwilling defaultLifetimes "alice" request)
+      (authorize store codes unwilling defaultLifetimes request)
   fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
  where
   request = authorizationRequest (ClientId "web") "read"
@@ -165,6 +166,22 @@ refusesWhenTheUserRefuses = testCase "a refusal is carried on the redirection" $
       , decisionOf = \_ _ _ -> pure Refused
       }
 
+refusesOnRedirectWhenNobodyIsPresent :: TestTree
+refusesOnRedirectWhenNobodyIsPresent =
+  testCase "nobody present is refused on the redirection" $ do
+    store <- newClientStore [confidential]
+    codes <- newCodeStore
+    outcome <-
+      runFake (Instant 1000) (authorize store codes absent defaultLifetimes request)
+    fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
+ where
+  request = authorizationRequest (ClientId "web") "read"
+  absent =
+    Consent
+      { presentSubject = pure Nothing
+      , decisionOf = \_ _ asked -> pure (Agreed asked Nothing Nothing)
+      }
+
 narrowsToWhatWasAgreed :: TestTree
 narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
   store <- newClientStore [confidential]
@@ -172,7 +189,7 @@ narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
   outcome <-
     runFake
       (Instant 1000)
-      (authorize store codes sparing defaultLifetimes "alice" request)
+      (authorize store codes sparing defaultLifetimes request)
   void outcome @?= Right ()
  where
   request = authorizationRequest (ClientId "web") "read write"
@@ -190,7 +207,7 @@ refusesWhenTheContextIsNotReached =
     outcome <-
       runFake
         (Instant 1000)
-        (authorize store codes weak defaultLifetimes "alice" asking)
+        (authorize store codes weak defaultLifetimes asking)
     fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
  where
   asking =
@@ -211,7 +228,7 @@ bindsTheContextThatWasReached =
     outcome <-
       runFake
         (Instant 1000)
-        (authorize store codes strong defaultLifetimes "alice" asking)
+        (authorize store codes strong defaultLifetimes asking)
     void outcome @?= Right ()
  where
   asking =

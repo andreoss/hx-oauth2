@@ -53,7 +53,7 @@ holding rest = do
   let vault = vaultOf codes tokens refresh
   runFake (Instant 1000) $ do
     outcome <-
-      authorize clients codes agreeable defaultLifetimes "alice" $
+      authorize clients codes agreeable defaultLifetimes $
         authorizationRequest (ClientId "web") "read"
     case outcome of
       Left _ -> liftIO (assertFailure "the grant was refused")

@@ -32,7 +32,6 @@ import Hx.OAuth2.Core.Time (
 import Hx.OAuth2.Core.Types (
   AuthorizationCode (..),
   StateValue,
-  Subject,
  )
 import Hx.OAuth2.Server.Consent (Consent (..), Decision (..))
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
@@ -60,10 +59,9 @@ authorize
   -> CodeStore m
   -> Consent m
   -> Lifetimes
-  -> Subject
   -> AuthorizationRequest
   -> m (Either Refusal Granted)
-authorize clients codes consent lifetimes subject request = do
+authorize clients codes consent lifetimes request = do
   found <- findClient clients (requestedClient request)
   case found of
     Nothing -> pure (Left (Direct (fault InvalidClient "unknown client")))
@@ -78,35 +76,41 @@ authorize clients codes consent lifetimes subject request = do
   refuse redirect code detail =
     pure (Left (ViaRedirect redirect state (fault code detail)))
 
+  askedOf client =
+    if Scope.isEmpty (requestedScope request)
+      then clientScopes client
+      else requestedScope request
+
   grant client redirect
     | not (allowsGrant AuthorizationCodeGrantType client) =
         refuse redirect UnauthorizedClient "grant not registered"
-    | not (Scope.isSubsetOf asked (clientScopes client)) =
+    | not (Scope.isSubsetOf (askedOf client) (clientScopes client)) =
         refuse redirect InvalidScope "scope exceeds the registration"
     | otherwise = do
-        decided <- decisionOf consent subject client asked
-        case decided of
-          Refused -> refuse redirect AccessDenied "the end user refused"
-          Agreed agreed context at ->
-            if satisfied context
-              then bind client redirect agreed context at
-              else
-                refuse
-                  redirect
-                  AccessDenied
-                  "the authentication asked for was not reached"
-   where
-    asked =
-      if Scope.isEmpty (requestedScope request)
-        then clientScopes client
-        else requestedScope request
+        present <- presentSubject consent
+        case present of
+          Nothing -> refuse redirect AccessDenied "no end user"
+          Just subject -> decide client redirect subject
+
+  decide client redirect subject = do
+    decided <- decisionOf consent subject client (askedOf client)
+    case decided of
+      Refused -> refuse redirect AccessDenied "the end user refused"
+      Agreed agreed context at ->
+        if satisfied context
+          then bind client redirect subject agreed context at
+          else
+            refuse
+              redirect
+              AccessDenied
+              "the authentication asked for was not reached"
 
   satisfied context = case (requestedAcrValues request, context) of
     ([], _) -> True
     (_, Nothing) -> False
     (wanted, Just reached) -> reached `elem` wanted
 
-  bind client redirect agreed context at = do
+  bind client redirect subject agreed context at = do
     current <- now
     secret <- freshSecret
     saveCode
