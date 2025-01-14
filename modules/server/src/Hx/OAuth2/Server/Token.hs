@@ -44,6 +44,7 @@ import Hx.OAuth2.Core.Types (
   Acr,
   ClientId (..),
   FamilyId (..),
+  Fingerprint,
   Issuer,
   Jti (..),
   RefreshToken (..),
@@ -101,7 +102,7 @@ exchange vault lifetimes client binding request = do
     CodeUnknown -> pure (Left refused)
     CodeExpired -> pure (Left refused)
     CodeReplayed issued -> do
-      forM_ issued (deleteToken (vaultTokens vault))
+      forM_ issued (withdrawIssued vault current)
       pure (Left refused)
     CodeFresh code
       | codeClient code /= clientIdentifier client -> pure (Left refused)
@@ -135,9 +136,20 @@ exchange vault lifetimes client binding request = do
             (vaultCodes vault)
             fingerprint
             (fingerprintOf (reveal (issuedAccessToken issued)))
+          forM_ (issuedRefreshToken issued) $
+            recordIssued (vaultCodes vault) fingerprint . fingerprintOf . reveal
           pure (Right issued)
  where
   fingerprint = fingerprintOf (reveal (exchangedCode request))
+
+withdrawIssued :: (Monad m) => Vault m -> Instant -> Fingerprint -> m ()
+withdrawIssued vault current held = do
+  renewal <- findRefresh (vaultRefresh vault) held current
+  case renewal of
+    Nothing -> deleteToken (vaultTokens vault) held
+    Just found -> do
+      tokens <- revokeFamily (vaultRefresh vault) (refreshFamily found)
+      forM_ tokens (deleteToken (vaultTokens vault))
 
 renew
   :: (MonadClock m, MonadEntropy m)

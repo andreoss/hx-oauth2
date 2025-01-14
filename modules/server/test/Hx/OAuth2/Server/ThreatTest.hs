@@ -69,6 +69,7 @@ tests =
     [ openRedirectorIsRefused
     , codeInterceptionNeedsTheVerifier
     , codeReplayRevokesWhatItIssued
+    , codeReplayRevokesTheRenewal
     , codeIsBoundToItsClient
     , codeIsBoundToItsEndpoint
     , credentialsAreNeverEchoed
@@ -116,6 +117,31 @@ codeReplayRevokesWhatItIssued =
             (fingerprintOf (reveal (issuedAccessToken issued)))
             (Instant 1000)
     void alive @?= Nothing
+
+codeReplayRevokesTheRenewal :: TestTree
+codeReplayRevokesTheRenewal =
+  testCase "a replayed code takes the renewal it issued with it" $ do
+    outcome <- flow $ \granted vault -> do
+      let request = exchangeRequest (grantedCode granted)
+      first' <- exchange vault defaultLifetimes confidential Nothing request
+      _ <- exchange vault defaultLifetimes confidential Nothing request
+      case renewalOf first' of
+        Nothing -> pure Nothing
+        Just renewal ->
+          Just
+            <$> renew
+              vault
+              defaultLifetimes
+              confidential
+              RefreshRequest
+                { renewedToken = renewal
+                , renewedScope = Nothing
+                , renewedClient = Nothing
+                , renewedResources = []
+                }
+    fmap (fmap errorCode . asError) outcome @?= Just (Just InvalidGrant)
+ where
+  renewalOf = either (const Nothing) issuedRefreshToken
 
 codeIsBoundToItsClient :: TestTree
 codeIsBoundToItsClient = testCase "another client cannot spend the code" $ do
