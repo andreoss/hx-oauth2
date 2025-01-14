@@ -1,6 +1,8 @@
 module Hx.OAuth2.Server.AuthorizeTest (tests) where
 
 import Control.Monad (void)
+import Control.Monad.IO.Class (liftIO)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Hx.OAuth2.Core.Client (Client (..))
 import Hx.OAuth2.Core.Error (ErrorCode (..), OAuthError (..))
 import Hx.OAuth2.Core.Redirect (redirectValue)
@@ -38,7 +40,7 @@ run clients request = do
   runFake (Instant 1000) (act store codes)
  where
   act store codes =
-    authorize store codes agreeable defaultLifetimes request
+    authorize store codes agreeable defaultLifetimes (pure True) request
       :: Fake (Either Refusal Granted)
 
 refusalOf :: Either Refusal a -> Maybe Refusal
@@ -59,6 +61,8 @@ tests =
     , defaultsToRegisteredScope
     , refusesWhenTheUserRefuses
     , refusesOnRedirectWhenNobodyIsPresent
+    , leavesAPushedRequestUnspentWhenNobodyIsPresent
+    , spendsAPushedRequestOnceItIsDecided
     , narrowsToWhatWasAgreed
     , refusesWhenTheContextIsNotReached
     , bindsTheContextThatWasReached
@@ -85,8 +89,8 @@ issuesDistinctCodes = testCase "two grants do not share a code" $ do
   store <- newClientStore [confidential]
   codes <- newCodeStore
   pair <- runFake (Instant 1000) $ do
-    a <- authorize store codes agreeable defaultLifetimes request
-    b <- authorize store codes agreeable defaultLifetimes request
+    a <- authorize store codes agreeable defaultLifetimes (pure True) request
+    b <- authorize store codes agreeable defaultLifetimes (pure True) request
     pure (codeOf a, codeOf b)
   uncurry (/=) pair @?= True
  where
@@ -130,7 +134,7 @@ defaultsToRegisteredScope = testCase "an absent scope takes the registration" $ 
   granted <-
     runFake
       (Instant 1000)
-      (authorize store codes agreeable defaultLifetimes request)
+      (authorize store codes agreeable defaultLifetimes (pure True) request)
   void granted @?= Right ()
  where
   request =
@@ -156,7 +160,7 @@ refusesWhenTheUserRefuses = testCase "a refusal is carried on the redirection" $
   outcome <-
     runFake
       (Instant 1000)
-      (authorize store codes unwilling defaultLifetimes request)
+      (authorize store codes unwilling defaultLifetimes (pure True) request)
   fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
  where
   request = authorizationRequest (ClientId "web") "read"
@@ -172,7 +176,9 @@ refusesOnRedirectWhenNobodyIsPresent =
     store <- newClientStore [confidential]
     codes <- newCodeStore
     outcome <-
-      runFake (Instant 1000) (authorize store codes absent defaultLifetimes request)
+      runFake
+        (Instant 1000)
+        (authorize store codes absent defaultLifetimes (pure True) request)
     fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
  where
   request = authorizationRequest (ClientId "web") "read"
@@ -182,6 +188,33 @@ refusesOnRedirectWhenNobodyIsPresent =
       , decisionOf = \_ _ asked -> pure (Agreed asked Nothing Nothing)
       }
 
+leavesAPushedRequestUnspentWhenNobodyIsPresent :: TestTree
+leavesAPushedRequestUnspentWhenNobodyIsPresent =
+  testCase "a request nobody decided is not spent" $ do
+    spent <-
+      counting (Consent (pure Nothing) (\_ _ a -> pure (Agreed a Nothing Nothing)))
+    spent @?= 0
+
+spendsAPushedRequestOnceItIsDecided :: TestTree
+spendsAPushedRequestOnceItIsDecided =
+  testCase "a request that was decided is spent once" $ do
+    spent <- counting agreeable
+    spent @?= 1
+
+counting :: Consent Fake -> IO Int
+counting consent = do
+  store <- newClientStore [confidential]
+  codes <- newCodeStore
+  spent <- newIORef (0 :: Int)
+  let claim = liftIO (modifyIORef' spent (+ 1) >> pure True)
+  let act =
+        authorize store codes consent defaultLifetimes claim request
+          :: Fake (Either Refusal Granted)
+  _ <- runFake (Instant 1000) act
+  readIORef spent
+ where
+  request = authorizationRequest (ClientId "web") "read"
+
 narrowsToWhatWasAgreed :: TestTree
 narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
   store <- newClientStore [confidential]
@@ -189,7 +222,7 @@ narrowsToWhatWasAgreed = testCase "only what was agreed is bound" $ do
   outcome <-
     runFake
       (Instant 1000)
-      (authorize store codes sparing defaultLifetimes request)
+      (authorize store codes sparing defaultLifetimes (pure True) request)
   void outcome @?= Right ()
  where
   request = authorizationRequest (ClientId "web") "read write"
@@ -207,7 +240,7 @@ refusesWhenTheContextIsNotReached =
     outcome <-
       runFake
         (Instant 1000)
-        (authorize store codes weak defaultLifetimes asking)
+        (authorize store codes weak defaultLifetimes (pure True) asking)
     fmap codeOfRefusal (refusalOf outcome) @?= Just (Just AccessDenied)
  where
   asking =
@@ -228,7 +261,7 @@ bindsTheContextThatWasReached =
     outcome <-
       runFake
         (Instant 1000)
-        (authorize store codes strong defaultLifetimes asking)
+        (authorize store codes strong defaultLifetimes (pure True) asking)
     void outcome @?= Right ()
  where
   asking =

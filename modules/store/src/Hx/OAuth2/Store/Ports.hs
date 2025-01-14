@@ -153,5 +153,6 @@ data StoredRequest = StoredRequest
 
 data RequestStore m = RequestStore
   { saveRequest :: Fingerprint -> StoredRequest -> m ()
+  , readRequest :: Fingerprint -> Instant -> m (Maybe StoredRequest)
   , consumeRequest :: Fingerprint -> Instant -> m (Maybe StoredRequest)
   }

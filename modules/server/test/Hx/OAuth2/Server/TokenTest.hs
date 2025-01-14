@@ -47,7 +47,7 @@ flow rest = do
   let vault = vaultOf codes tokens refresh
   runFake (Instant 1000) $ do
     granted <-
-      authorize clients codes agreeable defaultLifetimes $
+      authorize clients codes agreeable defaultLifetimes (pure True) $
         authorizationRequest (clientIdentifier confidential) "read"
     case granted of
       Left _ -> liftIO (assertFailure "the grant was refused")

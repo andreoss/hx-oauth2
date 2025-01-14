@@ -245,9 +245,21 @@ newRequestStore = do
     RequestStore
       { saveRequest = \fp r ->
           liftIO (atomically (modifyTVar' pushed (Map.insert fp r)))
+      , readRequest = \fp t -> liftIO (atomically (look pushed fp t))
       , consumeRequest = \fp t -> liftIO (atomically (take'' pushed fp t))
       }
  where
+  look
+    :: TVar (Map Fingerprint StoredRequest)
+    -> Fingerprint
+    -> Instant
+    -> STM (Maybe StoredRequest)
+  look pushed fp current = do
+    held <- readTVar pushed
+    pure $ case Map.lookup fp held of
+      Just r | not (hasExpired (requestExpiry r) current) -> Just r
+      _ -> Nothing
+
   take''
     :: TVar (Map Fingerprint StoredRequest)
     -> Fingerprint

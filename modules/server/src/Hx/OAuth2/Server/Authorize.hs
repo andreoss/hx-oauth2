@@ -59,9 +59,10 @@ authorize
   -> CodeStore m
   -> Consent m
   -> Lifetimes
+  -> m Bool
   -> AuthorizationRequest
   -> m (Either Refusal Granted)
-authorize clients codes consent lifetimes request = do
+authorize clients codes consent lifetimes claim request = do
   found <- findClient clients (requestedClient request)
   case found of
     Nothing -> pure (Left (Direct (fault InvalidClient "unknown client")))
@@ -90,7 +91,11 @@ authorize clients codes consent lifetimes request = do
         present <- presentSubject consent
         case present of
           Nothing -> refuse redirect AccessDenied "no end user"
-          Just subject -> decide client redirect subject
+          Just subject -> do
+            claimed <- claim
+            if claimed
+              then decide client redirect subject
+              else pure (Left (Direct (fault InvalidRequest "unknown request")))
 
   decide client redirect subject = do
     decided <- decisionOf consent subject client (askedOf client)

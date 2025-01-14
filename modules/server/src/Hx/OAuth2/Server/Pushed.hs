@@ -1,6 +1,7 @@
 module Hx.OAuth2.Server.Pushed (
   Pushed (..),
   push,
+  peek,
   pull,
   requestUriPrefix,
 ) where
@@ -16,12 +17,13 @@ import Hx.OAuth2.Core.Error (
   oauthError,
  )
 import Hx.OAuth2.Core.Time (
+  Instant,
   Lifetimes (..),
   MonadClock (..),
   Seconds,
   expiresAt,
  )
-import Hx.OAuth2.Core.Types (ClientId)
+import Hx.OAuth2.Core.Types (ClientId, Fingerprint)
 import Hx.OAuth2.Server.Issue (fingerprintOf, freshSecret)
 import Hx.OAuth2.Store.Ports (
   RequestStore (..),
@@ -67,11 +69,28 @@ pull
   -> ClientId
   -> Text
   -> m (Either OAuthError [(Text, Text)])
-pull store identifier uri = case T.stripPrefix requestUriPrefix uri of
+pull = taken consumeRequest
+
+peek
+  :: (MonadClock m)
+  => RequestStore m
+  -> ClientId
+  -> Text
+  -> m (Either OAuthError [(Text, Text)])
+peek = taken readRequest
+
+taken
+  :: (MonadClock m)
+  => (RequestStore m -> Fingerprint -> Instant -> m (Maybe StoredRequest))
+  -> RequestStore m
+  -> ClientId
+  -> Text
+  -> m (Either OAuthError [(Text, Text)])
+taken way store identifier uri = case T.stripPrefix requestUriPrefix uri of
   Nothing -> pure (Left unsupported)
   Just secret -> do
     current <- now
-    found <- consumeRequest store (fingerprintOf secret) current
+    found <- way store (fingerprintOf secret) current
     pure $ case found of
       Just held | requestClient held == identifier -> Right (requestParams held)
       _ -> Left unsupported

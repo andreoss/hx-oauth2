@@ -134,7 +134,7 @@ import Hx.OAuth2.Server.Limit (
   Limiter (..),
  )
 import Hx.OAuth2.Server.Observe (Meter (..))
-import Hx.OAuth2.Server.Pushed (Pushed (..), pull, push)
+import Hx.OAuth2.Server.Pushed (Pushed (..), peek, pull, push)
 import Hx.OAuth2.Server.Register (
   Registered (..),
   forgetRegistration,
@@ -199,23 +199,32 @@ handlers environment =
 
 authorizeHandler :: (Serving m) => Environment m -> Query -> m Redirected
 authorizeHandler environment query = do
-  given <- pulled environment (pairsOf query)
-  answered environment given
+  (given, claim) <- pulled environment (pairsOf query)
+  answered environment claim given
 
-pulled :: (Serving m) => Environment m -> [(Text, Text)] -> m [(Text, Text)]
+pulled
+  :: (Serving m)
+  => Environment m
+  -> [(Text, Text)]
+  -> m ([(Text, Text)], m Bool)
 pulled environment given = case lookup "request_uri" given of
-  Nothing -> pure given
+  Nothing -> pure (given, pure True)
   Just uri -> case lookup "client_id" given of
     Nothing -> refuse (malformed "client_id is missing")
     Just identifier
       | any ((`notElem` ["request_uri", "client_id"]) . fst) given ->
           refuse (malformed "a pushed request takes nothing else")
       | otherwise -> do
-          outcome <- pull (environmentPushed environment) (ClientId identifier) uri
-          either refuse pure outcome
+          outcome <- peek (environmentPushed environment) client uri
+          params <- either refuse pure outcome
+          pure (params, spent <$> pull (environmentPushed environment) client uri)
+     where
+      client = ClientId identifier
+      spent = either (const False) (const True)
 
-answered :: (Serving m) => Environment m -> [(Text, Text)] -> m Redirected
-answered environment given =
+answered
+  :: (Serving m) => Environment m -> m Bool -> [(Text, Text)] -> m Redirected
+answered environment claim given =
   case decodeAuthorizationRequest (fromPairs given) of
     Failure faults -> refuse (toOAuthError faults)
     Success request -> do
@@ -225,6 +234,7 @@ answered environment given =
           (vaultCodes (environmentVault environment))
           (environmentConsent environment)
           (environmentLifetimes environment)
+          claim
           request
       case outcome of
         Left (Direct e) -> refuse e

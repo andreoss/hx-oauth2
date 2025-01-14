@@ -56,7 +56,7 @@ flow rest = do
   let vault = vaultOf codes tokens refresh
   runFake (Instant 1000) $ do
     outcome <-
-      authorize clients codes agreeable defaultLifetimes $
+      authorize clients codes agreeable defaultLifetimes (pure True) $
         authorizationRequest (ClientId "web") "read"
     case outcome of
       Left _ -> liftIO (assertFailure "the grant was refused")
@@ -84,7 +84,7 @@ openRedirectorIsRefused = testCase "an unregistered endpoint is never answered o
   codes <- newCodeStore
   outcome <-
     runFake (Instant 1000) $
-      authorize clients codes agreeable defaultLifetimes $
+      authorize clients codes agreeable defaultLifetimes (pure True) $
         (authorizationRequest (ClientId "web") "read")
           { requestedRedirect =
               either (const Nothing) Just (parseRedirect "https://attacker.example/cb")
