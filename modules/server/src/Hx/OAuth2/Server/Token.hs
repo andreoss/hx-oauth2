@@ -144,12 +144,15 @@ exchange vault lifetimes client binding request = do
 
 withdrawIssued :: (Monad m) => Vault m -> Instant -> Fingerprint -> m ()
 withdrawIssued vault current held = do
-  renewal <- findRefresh (vaultRefresh vault) held current
-  case renewal of
-    Nothing -> deleteToken (vaultTokens vault) held
-    Just found -> do
-      tokens <- revokeFamily (vaultRefresh vault) (refreshFamily found)
-      forM_ tokens (deleteToken (vaultTokens vault))
+  outcome <- consumeRefresh (vaultRefresh vault) held current
+  case outcome of
+    RefreshFresh found -> lineage (refreshFamily found)
+    RefreshReplayed family -> lineage family
+    _ -> deleteToken (vaultTokens vault) held
+ where
+  lineage family = do
+    tokens <- revokeFamily (vaultRefresh vault) family
+    forM_ tokens (deleteToken (vaultTokens vault))
 
 renew
   :: (MonadClock m, MonadEntropy m)

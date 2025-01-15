@@ -70,6 +70,7 @@ tests =
     , codeInterceptionNeedsTheVerifier
     , codeReplayRevokesWhatItIssued
     , codeReplayRevokesTheRenewal
+    , codeReplayRevokesWhatTheRenewalBecame
     , codeIsBoundToItsClient
     , codeIsBoundToItsEndpoint
     , credentialsAreNeverEchoed
@@ -142,6 +143,30 @@ codeReplayRevokesTheRenewal =
     fmap (fmap errorCode . asError) outcome @?= Just (Just InvalidGrant)
  where
   renewalOf = either (const Nothing) issuedRefreshToken
+
+codeReplayRevokesWhatTheRenewalBecame :: TestTree
+codeReplayRevokesWhatTheRenewalBecame =
+  testCase "a replayed code takes a renewal that has since rotated" $ do
+    outcome <- flow $ \granted vault -> do
+      let request = exchangeRequest (grantedCode granted)
+      first' <- exchange vault defaultLifetimes confidential Nothing request
+      rotated <- traverse (renewal vault) (renewalOf first')
+      _ <- exchange vault defaultLifetimes confidential Nothing request
+      traverse (renewal vault) (rotated >>= renewalOf)
+    fmap (fmap errorCode . asError) outcome @?= Just (Just InvalidGrant)
+ where
+  renewalOf = either (const Nothing) issuedRefreshToken
+  renewal vault held =
+    renew
+      vault
+      defaultLifetimes
+      confidential
+      RefreshRequest
+        { renewedToken = held
+        , renewedScope = Nothing
+        , renewedClient = Nothing
+        , renewedResources = []
+        }
 
 codeIsBoundToItsClient :: TestTree
 codeIsBoundToItsClient = testCase "another client cannot spend the code" $ do
