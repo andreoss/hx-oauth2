@@ -175,6 +175,7 @@ data Environment m = Environment
   , environmentPushed :: RequestStore m
   , environmentIssuer :: Issuer
   , environmentScopes :: Scope.Scopes
+  , environmentVerification :: Text
   }
 
 type Serving m =
@@ -586,12 +587,12 @@ deviceHandler environment header params = do
             "no-store"
             ( addHeader
                 "no-cache"
-                (deviceResponseOf (environmentIssuer environment) began)
+                (deviceResponseOf (environmentVerification environment) began)
             )
         )
 
-deviceResponseOf :: Issuer -> Began -> DeviceResponse
-deviceResponseOf (Issuer name) began =
+deviceResponseOf :: Text -> Began -> DeviceResponse
+deviceResponseOf verification began =
   DeviceResponse
     { deviceResponseCode = reveal (beganDeviceCode began)
     , deviceResponseUserCode = shown
@@ -603,7 +604,6 @@ deviceResponseOf (Issuer name) began =
     }
  where
   UserCode shown = beganUserCode began
-  verification = name <> "/device"
   secondsOf (Seconds n) = n
 
 resourceHandler :: (Serving m) => Environment m -> m Guarded

@@ -148,7 +148,11 @@ environment key = do
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuer
       , environmentScopes = Scope.fromList ["read", "write"]
+      , environmentVerification = verificationAddress
       }
+
+verificationAddress :: Text
+verificationAddress = "https://elsewhere.example/enter"
 
 withServer :: IO SigningKey -> (Manager -> Port -> IO a) -> IO a
 withServer key use = withServed key (\_ manager port -> use manager port)
@@ -318,6 +322,7 @@ tests =
       , testGroup
           "device"
           [ beginsADeviceGrant key
+          , namesTheVerificationAddressItWasGiven key
           , withholdsWhileUndecided key
           , issuesOnceApproved key
           ]
@@ -572,6 +577,20 @@ beginsADeviceGrant key = testCase "a device is given something to show" $
       , fmap deviceResponseInterval begun
       )
       @?= (200, Just 9, Just 5)
+
+namesTheVerificationAddressItWasGiven :: IO SigningKey -> TestTree
+namesTheVerificationAddressItWasGiven key =
+  testCase "the address a device sends its user to is the one given" $
+    withServer key $ \manager port -> do
+      answer <-
+        plainPost manager "/device_authorization" port [("client_id", "device")]
+      let begun = decode (answerBody answer)
+      ( fmap deviceResponseVerification begun
+        , fmap
+            (T.isPrefixOf (verificationAddress <> "?") . deviceResponseVerificationComplete)
+            begun
+        )
+        @?= (Just verificationAddress, Just True)
 
 withholdsWhileUndecided :: IO SigningKey -> TestTree
 withholdsWhileUndecided key = testCase "an undecided grant is withheld" $

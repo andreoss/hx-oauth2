@@ -1,7 +1,10 @@
 module Main (main) where
 
+import Data.ByteString.Lazy qualified as BL
 import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Hx.OAuth2.Core.Client (
   AuthMethod (..),
   Client (..),
@@ -42,16 +45,17 @@ import Hx.OAuth2.Store.Memory (
  )
 import Hx.OAuth2.Store.Ports (DeviceState (..), DeviceStore (..))
 import Jose.Jwa (JwsAlg (..))
+import Network.HTTP.Media ((//))
 import Network.Wai.Handler.Warp (run)
 import Servant (
+  Accept (..),
   FormUrlEncoded,
-  JSON,
-  NoContent (..),
+  Get,
+  MimeRender (..),
+  Post,
   Proxy (..),
   ReqBody,
   ServerT,
-  StdMethod (POST),
-  Verb,
   hoistServer,
   serve,
   (:<|>) (..),
@@ -60,34 +64,60 @@ import Servant (
 import System.Environment (lookupEnv)
 import Text.Read (readMaybe)
 
+data HTML
+
+instance Accept HTML where
+  contentType _ = "text" // "html"
+
+instance MimeRender HTML Text where
+  mimeRender _ = BL.fromStrict . TE.encodeUtf8
+
 type Development =
   Api
+    :<|> "device" :> Get '[HTML] Text
     :<|> "device"
-      :> "approve"
       :> ReqBody '[FormUrlEncoded] Params
-      :> Verb 'POST 200 '[JSON] NoContent
+      :> Post '[HTML] Text
 
 development :: Proxy Development
 development = Proxy
 
 routes :: Environment App -> ServerT Development App
-routes environment = handlers environment :<|> approve environment
+routes environment =
+  handlers environment :<|> pure entry :<|> decide environment
 
-approve :: Environment App -> Params -> App NoContent
-approve environment params =
-  case (paramValue "user_code" params, paramValue "action" params) of
-    (Just code, action) -> do
-      _ <-
+entry :: Text
+entry =
+  "<!doctype html><title>Device</title>"
+    <> "<form method=\"post\">"
+    <> "<label for=\"user_code\">user_code</label>"
+    <> "<input id=\"user_code\" name=\"user_code\" autocomplete=\"off\">"
+    <> "<button type=\"submit\" name=\"action\" value=\"approve\">approve</button>"
+    <> "<button type=\"submit\" name=\"action\" value=\"deny\">refuse</button>"
+    <> "</form>"
+
+decide :: Environment App -> Params -> App Text
+decide environment params =
+  case paramValue "user_code" params of
+    Nothing -> pure (answer "nothing was entered")
+    Just code -> do
+      settled <-
         decideDevice
           (environmentDevices environment)
           (UserCode code)
-          (decision action)
-      pure NoContent
-    _ -> pure NoContent
+          (decision (paramValue "action" params))
+      pure (answer (said settled))
  where
   decision = \case
     Just "deny" -> DeviceDenied
     _ -> DeviceApproved "alice"
+  said settled
+    | not settled = "that code is not waiting"
+    | otherwise = case paramValue "action" params of
+        Just "deny" -> "refused"
+        _ -> "approved"
+  answer said' =
+    "<!doctype html><title>Device</title><p>" <> said' <> "</p>"
 
 main :: IO ()
 main = do
@@ -107,6 +137,7 @@ main = do
 
 seeded :: Issuer -> T.Text -> T.Text -> T.Text -> IO (Environment App)
 seeded issuer identifier credential endpoint = do
+  let Issuer origin = issuer
   clients <- newClientStore [client, device]
   codes <- newCodeStore
   tokens <- newTokenStore
@@ -132,6 +163,7 @@ seeded issuer identifier credential endpoint = do
       , environmentMeter = uncounted
       , environmentKeys = keys
       , environmentIssuer = issuer
+      , environmentVerification = origin <> "/device"
       , environmentScopes = Scope.fromList ["read", "write"]
       }
  where

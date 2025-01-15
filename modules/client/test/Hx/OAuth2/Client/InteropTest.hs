@@ -156,6 +156,7 @@ served key port = do
       , environmentKeys = keySetOf [key]
       , environmentIssuer = issuerAt port
       , environmentScopes = Scope.fromList ["read", "write"]
+      , environmentVerification = "https://elsewhere.example/enter"
       }
 
 issuerAt :: Port -> Issuer

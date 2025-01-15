@@ -157,7 +157,7 @@ func pending() context.Context {
 }
 
 func approve(base, userCode string) error {
-	response, err := http.PostForm(base+"/device/approve", url.Values{"user_code": {userCode}})
+	response, err := http.PostForm(base+"/device", url.Values{"user_code": {userCode}})
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,14 @@ func follow(target string) (string, string, error) {
 			return http.ErrUseLastResponse
 		},
 	}
-	response, err := client.Get(target)
+	request, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return "", "", err
+	}
+	if cookie := os.Getenv("OAUTH2_SESSION_COOKIE"); cookie != "" {
+		request.Header.Set("Cookie", cookie)
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return "", "", err
 	}
