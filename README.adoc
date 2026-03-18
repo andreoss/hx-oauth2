@@ -1,5 +1,7 @@
 = OAuth 2.0 server and client
 
+image:https://github.com/andreoss/hx-oauth2/actions/workflows/ci.yaml/badge.svg[Build,link=https://github.com/andreoss/hx-oauth2/actions/workflows/ci.yaml]
+
 An OAuth 2.0 authorization server and client, offered as a library first and a
 runnable service second.
 
