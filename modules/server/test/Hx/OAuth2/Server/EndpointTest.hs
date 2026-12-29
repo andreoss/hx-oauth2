@@ -1,4 +1,4 @@
-module Hx.OAuth2.Http.EndpointTest (tests) where
+module Hx.OAuth2.Server.EndpointTest (tests) where
 
 import Control.Monad (void)
 import Data.Aeson (Value (..), decode, decodeStrict, encode, object, (.=))

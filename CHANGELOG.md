@@ -2,6 +2,7 @@
 
 ## 0.1.0.0 -- 2026-03-18
 
-* First release: the public libraries `core`, `jose`, `store`, `http`,
-  `server` and `client`, and the executables `hx-oauth2-dev`,
-  `hx-oauth2-admin` and `hx-oauth2-interop`.
+* First release, one package per module: the libraries `hx-oauth2-core`,
+  `hx-oauth2-jose`, `hx-oauth2-store`, `hx-oauth2-http`, `hx-oauth2-server`
+  and `hx-oauth2-client`, and `hx-oauth2-host` with the executables
+  `hx-oauth2-dev` and `hx-oauth2-admin`.

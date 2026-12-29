@@ -1,0 +1,69 @@
+cabal-version:   3.4
+name:            hx-oauth2-http
+version:         0.1.0.0
+synopsis:        Endpoint descriptions and documents for hx-oauth2
+description:
+  Servant descriptions of the endpoints and the rendering of every document,
+  shared by the server and the client.
+license:         LGPL-3.0-or-later
+license-files:   COPYING
+                 COPYING.LESSER
+author:          andreoss
+maintainer:      aio@sdf.org
+category:        Network
+homepage:        https://github.com/andreoss/hx-oauth2
+bug-reports:     https://github.com/andreoss/hx-oauth2/issues
+build-type:      Simple
+extra-doc-files: CHANGELOG.md
+tested-with:     GHC ==9.8.4 || ==9.10.3
+
+source-repository head
+  type:     git
+  location: https://github.com/andreoss/hx-oauth2.git
+  subdir:   modules/http
+
+common lang
+  default-language: GHC2021
+  default-extensions:
+    DataKinds
+    DerivingStrategies
+    LambdaCase
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-export-lists -Wpartial-fields
+    -Wredundant-constraints -Wunused-packages
+
+library
+  import:         lang
+  hs-source-dirs: src
+  exposed-modules:
+    Hx.OAuth2.Http.Api
+    Hx.OAuth2.Http.Form
+    Hx.OAuth2.Http.Media
+    Hx.OAuth2.Http.Wire
+
+  build-depends:
+    , aeson          >=2.1    && <2.3
+    , base           >=4.19   && <5
+    , http-api-data  >=0.6    && <0.7
+    , http-media     >=0.8    && <0.9
+    , hx-oauth2-core >=0.1    && <0.2
+    , servant        >=0.20.3 && <0.21
+    , text           >=2.0    && <2.2
+
+test-suite http-test
+  import:         lang
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  other-modules:  Hx.OAuth2.Http.WireTest
+  build-depends:
+    , aeson
+    , base
+    , bytestring     >=0.11 && <0.13
+    , hx-oauth2-http
+    , tasty          >=1.4  && <1.6
+    , tasty-hunit    >=0.10 && <0.11

@@ -1,7 +1,9 @@
-packages: .
+packages:
+  modules/*/*.cabal
+  example/interop/*.cabal
 
 tests: True
 benchmarks: False
 
-package hx-oauth2
+program-options
   ghc-options: -Werror

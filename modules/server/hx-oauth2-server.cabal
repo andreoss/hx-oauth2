@@ -1,0 +1,125 @@
+cabal-version:   3.4
+name:            hx-oauth2-server
+version:         0.1.0.0
+synopsis:        OAuth 2.0 authorization server
+description:
+  Client authentication, grants, issuance, inspection, withdrawal and
+  registration, and the rules each of them keeps.
+license:         LGPL-3.0-or-later
+license-files:   COPYING
+                 COPYING.LESSER
+author:          andreoss
+maintainer:      aio@sdf.org
+category:        Network
+homepage:        https://github.com/andreoss/hx-oauth2
+bug-reports:     https://github.com/andreoss/hx-oauth2/issues
+build-type:      Simple
+extra-doc-files: CHANGELOG.md
+tested-with:     GHC ==9.8.4 || ==9.10.3
+
+source-repository head
+  type:     git
+  location: https://github.com/andreoss/hx-oauth2.git
+  subdir:   modules/server
+
+common lang
+  default-language: GHC2021
+  default-extensions:
+    DataKinds
+    DerivingStrategies
+    LambdaCase
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-export-lists -Wpartial-fields
+    -Wredundant-constraints -Wunused-packages
+
+library
+  import:         lang
+  hs-source-dirs: src
+  exposed-modules:
+    Hx.OAuth2.Server.Audit
+    Hx.OAuth2.Server.Authorize
+    Hx.OAuth2.Server.ClientAuth
+    Hx.OAuth2.Server.Consent
+    Hx.OAuth2.Server.Device
+    Hx.OAuth2.Server.Dpop
+    Hx.OAuth2.Server.Health
+    Hx.OAuth2.Server.Http
+    Hx.OAuth2.Server.Inspect
+    Hx.OAuth2.Server.Issue
+    Hx.OAuth2.Server.Limit
+    Hx.OAuth2.Server.Mint
+    Hx.OAuth2.Server.Observe
+    Hx.OAuth2.Server.Pushed
+    Hx.OAuth2.Server.Register
+    Hx.OAuth2.Server.Runtime
+    Hx.OAuth2.Server.Token
+    Hx.OAuth2.Server.Trade
+
+  build-depends:
+    , aeson            >=2.1    && <2.3
+    , base             >=4.19   && <5
+    , bytestring       >=0.11   && <0.13
+    , case-insensitive >=1.2    && <1.3
+    , containers       >=0.6    && <0.9
+    , http-types       >=0.12   && <0.13
+    , hx-oauth2-core   >=0.1    && <0.2
+    , hx-oauth2-http   >=0.1    && <0.2
+    , hx-oauth2-jose   >=0.1    && <0.2
+    , hx-oauth2-store  >=0.1    && <0.2
+    , mtl              >=2.3    && <2.4
+    , servant-server   >=0.20.3 && <0.21
+    , stm              >=2.5    && <2.6
+    , text             >=2.0    && <2.2
+    , wai              >=3.2    && <3.3
+
+test-suite server-test
+  import:         lang
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  other-modules:
+    Hx.OAuth2.Server.AssertionTest
+    Hx.OAuth2.Server.AuditTest
+    Hx.OAuth2.Server.AuthorizeTest
+    Hx.OAuth2.Server.ClientAuthTest
+    Hx.OAuth2.Server.DeviceTest
+    Hx.OAuth2.Server.DirectTest
+    Hx.OAuth2.Server.DpopTest
+    Hx.OAuth2.Server.EndpointTest
+    Hx.OAuth2.Server.Fake
+    Hx.OAuth2.Server.Fixture
+    Hx.OAuth2.Server.InspectTest
+    Hx.OAuth2.Server.LimitTest
+    Hx.OAuth2.Server.RegisterTest
+    Hx.OAuth2.Server.RenewTest
+    Hx.OAuth2.Server.ThreatTest
+    Hx.OAuth2.Server.TokenTest
+    Hx.OAuth2.Server.TradeTest
+
+  build-depends:
+    , aeson
+    , base
+    , bytestring
+    , case-insensitive
+    , containers
+    , http-client      >=0.7  && <0.8
+    , http-types
+    , hx-oauth2-core
+    , hx-oauth2-http
+    , hx-oauth2-jose
+    , hx-oauth2-server
+    , hx-oauth2-store
+    , jose-jwt         >=0.11 && <0.12
+    , servant-server
+    , tasty            >=1.4  && <1.6
+    , tasty-hunit      >=0.10 && <0.11
+    , text
+    , time             >=1.12 && <1.15
+    , transformers     >=0.6  && <0.7
+    , warp             >=3.4  && <3.5
+
+  ghc-options:    -threaded -rtsopts "-with-rtsopts=-N"
