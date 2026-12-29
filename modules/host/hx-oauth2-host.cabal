@@ -1,0 +1,74 @@
+cabal-version:   3.4
+name:            hx-oauth2-host
+version:         0.1.0.0
+synopsis:        Development server and operator commands for hx-oauth2
+description:
+  A development server with seeded clients and keys, and the commands that
+  manage keys and the relational schema.
+license:         LGPL-3.0-or-later
+license-files:   COPYING
+                 COPYING.LESSER
+author:          andreoss
+maintainer:      aio@sdf.org
+category:        Network
+homepage:        https://github.com/andreoss/hx-oauth2
+bug-reports:     https://github.com/andreoss/hx-oauth2/issues
+build-type:      Simple
+extra-doc-files: CHANGELOG.md
+tested-with:     GHC ==9.8.4 || ==9.10.3
+
+source-repository head
+  type:     git
+  location: https://github.com/andreoss/hx-oauth2.git
+  subdir:   modules/host
+
+common lang
+  default-language: GHC2021
+  default-extensions:
+    DataKinds
+    DerivingStrategies
+    LambdaCase
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-export-lists -Wpartial-fields
+    -Wredundant-constraints -Wunused-packages
+
+executable hx-oauth2-dev
+  import:         lang
+  hs-source-dirs: app
+  main-is:        Main.hs
+  build-depends:
+    , base             >=4.19   && <5
+    , bytestring       >=0.11   && <0.13
+    , http-media       >=0.8    && <0.9
+    , hx-oauth2-core   >=0.1    && <0.2
+    , hx-oauth2-http   >=0.1    && <0.2
+    , hx-oauth2-jose   >=0.1    && <0.2
+    , hx-oauth2-server >=0.1    && <0.2
+    , hx-oauth2-store  >=0.1    && <0.2
+    , jose-jwt         >=0.11   && <0.12
+    , servant-server   >=0.20.3 && <0.21
+    , text             >=2.0    && <2.2
+    , warp             >=3.4    && <3.5
+
+  ghc-options:    -threaded -rtsopts
+
+executable hx-oauth2-admin
+  import:         lang
+  hs-source-dirs: admin
+  main-is:        Main.hs
+  build-depends:
+    , aeson           >=2.1  && <2.3
+    , base            >=4.19 && <5
+    , bytestring      >=0.11 && <0.13
+    , hx-oauth2-core  >=0.1  && <0.2
+    , hx-oauth2-jose  >=0.1  && <0.2
+    , hx-oauth2-store >=0.1  && <0.2
+    , jose-jwt        >=0.11 && <0.12
+    , text            >=2.0  && <2.2
+    , time            >=1.12 && <1.15
+
+  ghc-options:    -threaded -rtsopts

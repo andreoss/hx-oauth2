@@ -1,0 +1,48 @@
+cabal-version:   3.4
+name:            hx-oauth2-interop
+version:         0.1.0.0
+synopsis:        Client driver for cross testing hx-oauth2
+description:
+  Drives every client flow against an independent server.
+license:         LGPL-3.0-or-later
+author:          andreoss
+maintainer:      aio@sdf.org
+category:        Network
+homepage:        https://github.com/andreoss/hx-oauth2
+bug-reports:     https://github.com/andreoss/hx-oauth2/issues
+build-type:      Simple
+tested-with:     GHC ==9.8.4 || ==9.10.3
+
+source-repository head
+  type:     git
+  location: https://github.com/andreoss/hx-oauth2.git
+  subdir:   example/interop
+
+common lang
+  default-language: GHC2021
+  default-extensions:
+    DataKinds
+    DerivingStrategies
+    LambdaCase
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-export-lists -Wpartial-fields
+    -Wredundant-constraints -Wunused-packages
+
+executable hx-oauth2-interop
+  import:         lang
+  main-is:        Main.hs
+  build-depends:
+    , base             >=4.19 && <5
+    , bytestring       >=0.11 && <0.13
+    , http-client      >=0.7  && <0.8
+    , http-types       >=0.12 && <0.13
+    , hx-oauth2-client >=0.1  && <0.2
+    , hx-oauth2-core   >=0.1  && <0.2
+    , hx-oauth2-http   >=0.1  && <0.2
+    , text             >=2.0  && <2.2
+
+  ghc-options:    -threaded -rtsopts

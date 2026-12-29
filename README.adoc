@@ -6,6 +6,9 @@ An OAuth 2.0 authorization server and client, offered as a library first and a
 runnable service second.
 
 == Shape
+Each module is a package of its own, named `hx-oauth2-<module>`, and is used
+without the ones it does not depend on.
+
 - `core` is pure: typed identifiers, request decoders, the error model, the
   scope algebra, redirection rules and the ports for time and entropy.
 - `jose` adapts an audited implementation: digests, base64url, signing,
@@ -39,6 +42,25 @@ cabal run hx-oauth2-admin -- schema apply oauth2.db
 ----
 
 == Using it
+A project names only the packages it needs:
+
+[source,cabal]
+----
+build-depends: hx-oauth2-client, hx-oauth2-core
+----
+
+[cols="1,3"]
+|===
+|Package |Builds on
+
+|`hx-oauth2-core` |none
+|`hx-oauth2-jose` |`core`
+|`hx-oauth2-store` |`core`
+|`hx-oauth2-http` |`core`
+|`hx-oauth2-client` |`core`, `http`, `jose`
+|`hx-oauth2-server` |`core`, `http`, `jose`, `store`
+|===
+
 The core depends on base and a small set of core libraries. Effects reach the
 edges only: time, entropy, consent, audit, rate limiting and persistence are
 ports, and a host supplies whichever adapters suit it.

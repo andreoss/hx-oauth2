@@ -7,6 +7,7 @@ import Hx.OAuth2.Server.ClientAuthTest qualified as ClientAuthTest
 import Hx.OAuth2.Server.DeviceTest qualified as DeviceTest
 import Hx.OAuth2.Server.DirectTest qualified as DirectTest
 import Hx.OAuth2.Server.DpopTest qualified as DpopTest
+import Hx.OAuth2.Server.EndpointTest qualified as EndpointTest
 import Hx.OAuth2.Server.InspectTest qualified as InspectTest
 import Hx.OAuth2.Server.LimitTest qualified as LimitTest
 import Hx.OAuth2.Server.RegisterTest qualified as RegisterTest
@@ -35,5 +36,6 @@ main =
         , RegisterTest.tests
         , AuditTest.tests
         , ThreatTest.tests
+        , EndpointTest.tests
         ]
     )
